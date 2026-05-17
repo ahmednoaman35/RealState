@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import {
   Shield,
   Building2,
@@ -9,11 +12,27 @@ import {
   Briefcase,
   CircleDot,
   BadgeCheck,
+  UserPlus,
 } from 'lucide-react';
 import { propertyService } from '@/services/propertyService';
 import { adminService } from '@/services/adminService';
 import type { AdminDashboardStats, Property } from '@/types';
 import toast from 'react-hot-toast';
+
+const createBrokerSchema = z
+  .object({
+    firstName: z.string().min(2, 'الاسم الأول يجب أن يكون حرفين على الأقل'),
+    lastName: z.string().min(2, 'اسم العائلة يجب أن يكون حرفين على الأقل'),
+    email: z.string().email('بريد إلكتروني غير صالح'),
+    password: z.string().min(8, 'كلمة المرور يجب أن تكون 8 أحرف على الأقل'),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'كلمات المرور غير متطابقة',
+    path: ['confirmPassword'],
+  });
+
+type CreateBrokerForm = z.infer<typeof createBrokerSchema>;
 
 function formatCount(n: number): string {
   return new Intl.NumberFormat('ar-EG').format(n);
@@ -24,24 +43,32 @@ export default function AdminPage() {
   const [statsLoading, setStatsLoading] = useState(true);
   const [recent, setRecent] = useState<Property[]>([]);
   const [recentLoading, setRecentLoading] = useState(true);
+  const [creatingBroker, setCreatingBroker] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<CreateBrokerForm>({
+    resolver: zodResolver(createBrokerSchema),
+  });
+
+  const loadStats = useCallback(async () => {
+    setStatsLoading(true);
+    try {
+      const data = await adminService.getDashboard();
+      setStats(data);
+    } catch {
+      toast.error('تعذّر تحميل إحصائيات لوحة التحكم');
+      setStats(null);
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-
-    const loadStats = async () => {
-      setStatsLoading(true);
-      try {
-        const data = await adminService.getDashboard();
-        if (!cancelled) setStats(data);
-      } catch {
-        if (!cancelled) {
-          toast.error('تعذّر تحميل إحصائيات لوحة التحكم');
-          setStats(null);
-        }
-      } finally {
-        if (!cancelled) setStatsLoading(false);
-      }
-    };
 
     const loadRecent = async () => {
       setRecentLoading(true);
@@ -64,7 +91,26 @@ export default function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadStats]);
+
+  const onCreateBroker = async (data: CreateBrokerForm) => {
+    setCreatingBroker(true);
+    try {
+      await adminService.createBroker({
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email: data.email,
+        password: data.password,
+      });
+      toast.success('تم إنشاء حساب الوسيط بنجاح');
+      reset();
+      void loadStats();
+    } catch {
+      // interceptor
+    } finally {
+      setCreatingBroker(false);
+    }
+  };
 
   const statItems: {
     key: keyof AdminDashboardStats;
@@ -97,7 +143,6 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* إحصائيات GET /api/Admin/dashboard */}
         <div className="mb-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {statItems.map(({ key, label, icon: Icon }) => (
             <div
@@ -126,7 +171,77 @@ export default function AdminPage() {
           ))}
         </div>
 
-        {/* أحدث العقارات */}
+        <div className="mb-10 rounded-2xl border border-gold-100/90 bg-white p-6 shadow-sm">
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-gold-100 to-gold-50">
+              <UserPlus className="h-6 w-6 text-gold-700" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-stone-900">إضافة وسيط جديد</h2>
+              <p className="text-sm text-stone-600">إنشاء حساب وسيط من لوحة الإدارة</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit(onCreateBroker)} className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-2 block text-sm font-medium text-stone-700">الاسم الأول</label>
+              <input type="text" {...register('firstName')} className="input-field" placeholder="أحمد" />
+              {errors.firstName && (
+                <p className="mt-1 text-sm text-red-600">{errors.firstName.message}</p>
+              )}
+            </div>
+            <div>
+              <label className="mb-2 block text-sm font-medium text-stone-700">اسم العائلة</label>
+              <input type="text" {...register('lastName')} className="input-field" placeholder="محمد" />
+              {errors.lastName && (
+                <p className="mt-1 text-sm text-red-600">{errors.lastName.message}</p>
+              )}
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-2 block text-sm font-medium text-stone-700">البريد الإلكتروني</label>
+              <input
+                type="email"
+                {...register('email')}
+                className="input-field"
+                placeholder="broker@example.com"
+                dir="ltr"
+              />
+              {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>}
+            </div>
+            <div>
+              <label className="mb-2 block text-sm font-medium text-stone-700">كلمة المرور</label>
+              <input
+                type="password"
+                {...register('password')}
+                className="input-field"
+                placeholder="••••••••"
+                dir="ltr"
+              />
+              {errors.password && (
+                <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
+              )}
+            </div>
+            <div>
+              <label className="mb-2 block text-sm font-medium text-stone-700">تأكيد كلمة المرور</label>
+              <input
+                type="password"
+                {...register('confirmPassword')}
+                className="input-field"
+                placeholder="••••••••"
+                dir="ltr"
+              />
+              {errors.confirmPassword && (
+                <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>
+              )}
+            </div>
+            <div className="sm:col-span-2">
+              <button type="submit" disabled={creatingBroker} className="btn-primary disabled:opacity-60">
+                {creatingBroker ? 'جاري الإنشاء…' : 'إنشاء حساب الوسيط'}
+              </button>
+            </div>
+          </form>
+        </div>
+
         <div className="rounded-2xl border border-gold-100/90 bg-white p-6 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-bold text-stone-900">أحدث العقارات</h2>

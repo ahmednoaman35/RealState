@@ -1,6 +1,6 @@
 import api from '@/lib/api';
 import { unwrapApiData } from '@/lib/unwrapApi';
-import type { AdminDashboardStats, ApiResponse } from '@/types';
+import type { AdminDashboardStats, ApiResponse, CreateBrokerRequest } from '@/types';
 
 function num(o: Record<string, unknown>, camel: string, pascal: string): number {
   const v = o[camel] ?? o[pascal];
@@ -26,5 +26,10 @@ export const adminService = {
       '/Admin/dashboard'
     );
     return parseAdminDashboard(response.data);
+  },
+
+  /** POST /api/Admin/create-broker — يتطلب صلاحية مسؤول */
+  createBroker: async (payload: CreateBrokerRequest): Promise<void> => {
+    await api.post('/Admin/create-broker', payload);
   },
 };

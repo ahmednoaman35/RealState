@@ -224,6 +224,14 @@ export interface AdminDashboardStats {
   soldProperties: number;
 }
 
+/** POST /api/Admin/create-broker */
+export interface CreateBrokerRequest {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+}
+
 // Helper Types
 export const PropertyTypeLabels: Record<PropertyType, string> = {
   [PropertyType.Apartment]: 'شقة',
