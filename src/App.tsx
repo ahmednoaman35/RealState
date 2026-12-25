@@ -1,18 +1,32 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Navbar from '@/components/Navbar';
-import HomePage from '@/pages/HomePage';
-import LoginPage from '@/pages/LoginPage';
-import RegisterPage from '@/pages/RegisterPage';
-import PropertiesPage from '@/pages/PropertiesPage';
-import PropertyDetailsPage from '@/pages/PropertyDetailsPage';
-import AddPropertyPage from '@/pages/AddPropertyPage';
-import FavoritesPage from '@/pages/FavoritesPage';
-import ProfilePage from '@/pages/ProfilePage';
-import AdminPage from '@/pages/AdminPage';
-import MyPropertiesPage from '@/pages/MyPropertiesPage';
-import EditPropertyPage from '@/pages/EditPropertyPage';
 import { useAuthStore } from '@/store/authStore';
+
+// Each page is its own chunk, downloaded the first time it is visited
+const HomePage = lazy(() => import('@/pages/HomePage'));
+const LoginPage = lazy(() => import('@/pages/LoginPage'));
+const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
+const PropertiesPage = lazy(() => import('@/pages/PropertiesPage'));
+const PropertyDetailsPage = lazy(() => import('@/pages/PropertyDetailsPage'));
+const AddPropertyPage = lazy(() => import('@/pages/AddPropertyPage'));
+const FavoritesPage = lazy(() => import('@/pages/FavoritesPage'));
+const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
+const AdminPage = lazy(() => import('@/pages/AdminPage'));
+const MyPropertiesPage = lazy(() => import('@/pages/MyPropertiesPage'));
+const EditPropertyPage = lazy(() => import('@/pages/EditPropertyPage'));
+
+function PageLoader() {
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="text-center">
+        <div className="inline-block animate-spin rounded-full h-16 w-16 border-4 border-gold-600 border-t-transparent"></div>
+        <p className="text-gray-600 mt-4">جاري التحميل...</p>
+      </div>
+    </div>
+  );
+}
 
 // Protected Route Component
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -45,6 +59,7 @@ function App() {
         <Navbar />
         
         <main className="flex-1">
+          <Suspense fallback={<PageLoader />}>
           <Routes>
             {/* Public Routes */}
             <Route path="/" element={<HomePage />} />
@@ -106,6 +121,7 @@ function App() {
             {/* Catch all - redirect to home */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </main>
 
         {/* Footer */}
