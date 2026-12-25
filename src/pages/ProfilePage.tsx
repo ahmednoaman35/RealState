@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { User, Heart, PlusCircle, Building2, Mail, Shield, Calendar, ListChecks } from 'lucide-react';
+import { User, Heart, PlusCircle, Building2, Mail, Shield, Calendar, ListChecks, Inbox } from 'lucide-react';
+import WhatsAppSettingsCard from '@/components/WhatsAppSettingsCard';
 import { useAuthStore } from '@/store/authStore';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
@@ -74,6 +75,8 @@ export default function ProfilePage() {
           </p>
         </div>
 
+        <WhatsAppSettingsCard />
+
         <h2 className="text-lg font-bold text-gray-900 mb-4">أنشطتي</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <Link
@@ -86,6 +89,21 @@ export default function ProfilePage() {
             <div>
               <p className="font-bold text-gray-900">عقاراتي</p>
               <p className="text-sm text-gray-600">تعديل أو حذف إعلاناتك</p>
+            </div>
+          </Link>
+
+          <Link
+            to="/inquiries"
+            className="card p-5 flex items-center gap-4 hover:ring-2 hover:ring-gold-200 transition-all"
+          >
+            <div className="p-3 bg-blue-50 rounded-lg">
+              <Inbox className="w-6 h-6 text-blue-600" />
+            </div>
+            <div>
+              <p className="font-bold text-gray-900">طلبات التواصل</p>
+              <p className="text-sm text-gray-600">
+                {isAdmin() ? 'كل الطلبات على الموقع' : 'الطلبات الواردة على عقاراتك'}
+              </p>
             </div>
           </Link>
 

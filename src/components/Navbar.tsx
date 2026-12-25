@@ -10,6 +10,7 @@ import {
   UserCircle,
   Shield,
   ListChecks,
+  Inbox,
   Menu,
   X,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ export default function Navbar() {
     ...(isAuthenticated
       ? [
           { to: '/my-properties', label: 'عقاراتي', icon: ListChecks },
+          { to: '/inquiries', label: 'الطلبات', icon: Inbox },
           { to: '/favorites', label: 'المفضلة', icon: Heart },
           { to: '/properties/new', label: 'إضافة عقار', icon: PlusCircle },
           { to: '/profile', label: 'حسابي', icon: UserCircle },
@@ -108,7 +110,7 @@ export default function Navbar() {
             <PlanBLogo />
           </Link>
 
-          <div className={clsx('items-center gap-6', inlineMenu)}>
+          <div className={clsx('items-center', isAuthenticated ? 'gap-4 2xl:gap-6' : 'gap-6', inlineMenu)}>
             {renderLinks('')}
             {account}
           </div>

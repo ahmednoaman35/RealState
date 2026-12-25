@@ -199,6 +199,16 @@ export interface Inquiry {
   adminResponse: string | null;
   respondedAt: string | null;
   createdAt: string;
+  /** رابط واتساب للرد على صاحب الطلب — null لو رقمه غير صالح */
+  replyWhatsAppUrl?: string | null;
+}
+
+/** GET/PUT /api/Whatsapp/settings */
+export interface WhatsAppSettings {
+  whatsAppNumber: string | null;
+  enableWhatsApp: boolean;
+  /** الرقم الذي يصل إليه الزوار فعلياً — null لو لا يوجد */
+  activeNumber: string | null;
 }
 
 export interface CreateInquiryRequest {
@@ -229,6 +239,7 @@ export interface CreateBrokerRequest {
   lastName: string;
   email: string;
   password: string;
+  phoneNumber: string;
 }
 
 // Helper Types

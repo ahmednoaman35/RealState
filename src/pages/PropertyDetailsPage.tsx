@@ -11,10 +11,12 @@ import {
   Send,
   CheckCircle,
   XCircle,
+  MessageCircle,
 } from 'lucide-react';
 import { propertyService } from '@/services/propertyService';
 import { favoriteService } from '@/services/favoriteService';
 import { reviewService } from '@/services/reviewService';
+import { whatsappService } from '@/services/whatsappService';
 import { Property, Review, PropertyTypeLabels, PropertyStatusLabels } from '@/types';
 import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
@@ -39,7 +41,8 @@ export default function PropertyDetailsPage() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
-  const [isContactModalOpen, setIsContactModalOpen] = useState(false);
+  const [contactForm, setContactForm] = useState<'closed' | 'contact' | 'viewing'>('closed');
+  const [whatsAppLink, setWhatsAppLink] = useState<string | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -47,6 +50,23 @@ export default function PropertyDetailsPage() {
       loadReviews();
       checkIfFavorite();
     }
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    setWhatsAppLink(null);
+    whatsappService
+      .getPropertyLink(id)
+      .then((link) => {
+        if (!cancelled) setWhatsAppLink(link);
+      })
+      .catch(() => {
+        // Error handled by API interceptor
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const loadPropertyDetails = async () => {
@@ -101,13 +121,13 @@ export default function PropertyDetailsPage() {
     }
   };
 
-  const handleContactOwner = () => {
+  const openContactForm = (form: 'contact' | 'viewing') => {
     if (!isAuthenticated) {
       toast.error('يجب تسجيل الدخول أولاً');
       navigate('/login');
       return;
     }
-    setIsContactModalOpen(true);
+    setContactForm(form);
   };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
@@ -446,14 +466,29 @@ export default function PropertyDetailsPage() {
                 </div>
               </div>
 
+              {whatsAppLink && (
+                <a
+                  href={whatsAppLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full mb-3 flex items-center justify-center gap-2 rounded-lg bg-green-700 px-6 py-2.5 font-medium text-white shadow-sm transition-colors hover:bg-green-800"
+                >
+                  <MessageCircle className="w-5 h-5" />
+                  تواصل عبر واتساب
+                </a>
+              )}
               <button
                 type="button"
-                onClick={handleContactOwner}
+                onClick={() => openContactForm('contact')}
                 className="w-full btn-primary mb-3"
               >
                 تواصل مع المالك
               </button>
-              <button className="w-full btn-outline">
+              <button
+                type="button"
+                onClick={() => openContactForm('viewing')}
+                className="w-full btn-outline"
+              >
                 جدولة معاينة
               </button>
             </div>
@@ -461,8 +496,9 @@ export default function PropertyDetailsPage() {
         </div>
       </div>
       <ContactOwnerModal
-        isOpen={isContactModalOpen}
-        onClose={() => setIsContactModalOpen(false)}
+        isOpen={contactForm !== 'closed'}
+        isViewing={contactForm === 'viewing'}
+        onClose={() => setContactForm('closed')}
         propertyId={property.id}
         defaultEmail={user?.email ?? ''}
       />

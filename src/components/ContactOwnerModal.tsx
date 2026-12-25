@@ -7,9 +7,9 @@ import { inquiryService } from '@/services/inquiryService';
 import toast from 'react-hot-toast';
 
 const inquirySchema = z.object({
-  message: z.string().min(10, 'الرسالة يجب أن تكون 10 أحرف على الأقل'),
+  message: z.string().trim().min(20, 'الرسالة يجب أن تكون 20 حرفاً على الأقل'),
   contactEmail: z.string().email('بريد إلكتروني غير صالح'),
-  contactPhone: z.string().min(10, 'رقم الهاتف غير صالح'),
+  contactPhone: z.string().trim().min(10, 'رقم الهاتف غير صالح'),
   preferredContactDate: z.string().min(1, 'يرجى اختيار تاريخ للتواصل'),
 });
 
@@ -20,7 +20,11 @@ interface ContactOwnerModalProps {
   onClose: () => void;
   propertyId: string;
   defaultEmail?: string;
+  /** يفتح نفس النموذج لطلب معاينة برسالة جاهزة */
+  isViewing?: boolean;
 }
+
+const VIEWING_MESSAGE = 'أرغب في تحديد موعد لمعاينة هذا العقار.';
 
 function toDatetimeLocalMin(): string {
   const now = new Date();
@@ -33,6 +37,7 @@ export default function ContactOwnerModal({
   onClose,
   propertyId,
   defaultEmail = '',
+  isViewing = false,
 }: ContactOwnerModalProps) {
   const {
     register,
@@ -52,13 +57,13 @@ export default function ContactOwnerModal({
   useEffect(() => {
     if (isOpen) {
       reset({
-        message: '',
+        message: isViewing ? VIEWING_MESSAGE : '',
         contactEmail: defaultEmail,
         contactPhone: '',
         preferredContactDate: '',
       });
     }
-  }, [isOpen, defaultEmail, reset]);
+  }, [isOpen, defaultEmail, isViewing, reset]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -73,12 +78,12 @@ export default function ContactOwnerModal({
     try {
       await inquiryService.create({
         propertyId,
-        message: data.message.trim(),
+        message: data.message,
         contactEmail: data.contactEmail.trim(),
-        contactPhone: data.contactPhone.trim(),
+        contactPhone: data.contactPhone,
         preferredContactDate: new Date(data.preferredContactDate).toISOString(),
       });
-      toast.success('تم إرسال طلب التواصل بنجاح');
+      toast.success(isViewing ? 'تم إرسال طلب المعاينة بنجاح' : 'تم إرسال طلب التواصل بنجاح');
       onClose();
     } catch {
       // Error handled by API interceptor
@@ -102,7 +107,7 @@ export default function ContactOwnerModal({
       >
         <div className="flex items-center justify-between mb-6">
           <h2 id="contact-owner-title" className="text-2xl font-bold">
-            تواصل مع المالك
+            {isViewing ? 'جدولة معاينة' : 'تواصل مع المالك'}
           </h2>
           <button
             type="button"
@@ -169,7 +174,7 @@ export default function ContactOwnerModal({
               htmlFor="inquiry-date"
               className="block text-sm font-medium text-stone-700 mb-2"
             >
-              الموعد المفضل للتواصل
+              {isViewing ? 'الموعد المفضل للمعاينة' : 'الموعد المفضل للتواصل'}
             </label>
             <input
               id="inquiry-date"

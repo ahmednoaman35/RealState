@@ -16,6 +16,7 @@ const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
 const MyPropertiesPage = lazy(() => import('@/pages/MyPropertiesPage'));
 const EditPropertyPage = lazy(() => import('@/pages/EditPropertyPage'));
+const InquiriesPage = lazy(() => import('@/pages/InquiriesPage'));
 
 function PageLoader() {
   return (
@@ -90,6 +91,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <MyPropertiesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/inquiries"
+              element={
+                <ProtectedRoute>
+                  <InquiriesPage />
                 </ProtectedRoute>
               }
             />

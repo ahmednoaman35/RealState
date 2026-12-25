@@ -24,6 +24,10 @@ const createBrokerSchema = z
     firstName: z.string().min(2, 'الاسم الأول يجب أن يكون حرفين على الأقل'),
     lastName: z.string().min(2, 'اسم العائلة يجب أن يكون حرفين على الأقل'),
     email: z.string().email('بريد إلكتروني غير صالح'),
+    phoneNumber: z
+      .string()
+      .trim()
+      .regex(/^(\+20|0)?1[0125][0-9]{8}$/, 'رقم الموبايل غير صالح، مثال: 01012345678'),
     password: z.string().min(8, 'كلمة المرور يجب أن تكون 8 أحرف على الأقل'),
     confirmPassword: z.string(),
   })
@@ -101,6 +105,7 @@ export default function AdminPage() {
         lastName: data.lastName,
         email: data.email,
         password: data.password,
+        phoneNumber: data.phoneNumber,
       });
       toast.success('تم إنشاء حساب الوسيط بنجاح');
       reset();
@@ -197,7 +202,7 @@ export default function AdminPage() {
                 <p className="mt-1 text-sm text-red-600">{errors.lastName.message}</p>
               )}
             </div>
-            <div className="sm:col-span-2">
+            <div>
               <label className="mb-2 block text-sm font-medium text-stone-700">البريد الإلكتروني</label>
               <input
                 type="email"
@@ -207,6 +212,21 @@ export default function AdminPage() {
                 dir="ltr"
               />
               {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>}
+            </div>
+            <div>
+              <label className="mb-2 block text-sm font-medium text-stone-700">
+                رقم الموبايل (واتساب)
+              </label>
+              <input
+                type="tel"
+                {...register('phoneNumber')}
+                className="input-field"
+                placeholder="01xxxxxxxxx"
+                dir="ltr"
+              />
+              {errors.phoneNumber && (
+                <p className="mt-1 text-sm text-red-600">{errors.phoneNumber.message}</p>
+              )}
             </div>
             <div>
               <label className="mb-2 block text-sm font-medium text-stone-700">كلمة المرور</label>

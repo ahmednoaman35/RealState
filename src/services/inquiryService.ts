@@ -40,10 +40,19 @@ export const inquiryService = {
     return parseInquiryListBody(response.data);
   },
 
+  /** GET /Inquiries/received — الطلبات الواردة على عقارات المستخدم الحالي. */
+  getReceived: async (pageNumber: number, pageSize: number): Promise<PagedResponse<Inquiry>> => {
+    const response = await api.get('/Inquiries/received', { params: { pageNumber, pageSize } });
+    return unwrapApiData<PagedResponse<Inquiry>>(response.data);
+  },
+
   /** GET /Inquiries/all — للمسؤول فقط. */
-  getAllInquiriesAdmin: async (): Promise<Inquiry[]> => {
-    const response = await api.get('/Inquiries/all');
-    return parseInquiryListBody(response.data);
+  getAllInquiriesAdmin: async (
+    pageNumber: number,
+    pageSize: number
+  ): Promise<PagedResponse<Inquiry>> => {
+    const response = await api.get('/Inquiries/all', { params: { pageNumber, pageSize } });
+    return unwrapApiData<PagedResponse<Inquiry>>(response.data);
   },
 
   getById: async (id: string): Promise<Inquiry> => {
