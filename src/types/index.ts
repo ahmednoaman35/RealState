@@ -118,7 +118,7 @@ export interface CreatePropertyRequest {
   imageUrls?: string[];
 }
 
-/** جسم PUT /Properties/{id} — camelCase كما في Swagger (يمكن للخادم تجاهل الحقول غير المعروفة). */
+/** الصور لها طلب منفصل: PUT /Properties/{id}/images. جسم PUT /Properties/{id} — camelCase كما في Swagger (يمكن للخادم تجاهل الحقول غير المعروفة). */
 export interface UpdatePropertyRequest {
   title: string;
   description: string;
@@ -137,7 +137,6 @@ export interface UpdatePropertyRequest {
   hasParking: boolean;
   hasGarden: boolean;
   hasPool: boolean;
-  imageUrls?: string[];
 }
 
 export interface PropertyFilterParams {

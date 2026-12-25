@@ -14,8 +14,7 @@ function buildUpdatePropertyJson(
   data: CreatePropertyRequest,
   status: PropertyStatus
 ): UpdatePropertyRequest {
-  const urls = data.imageUrls?.filter((u) => u.trim() !== '');
-  const base: UpdatePropertyRequest = {
+  return {
     title: data.title,
     description: data.description,
     price: data.price,
@@ -34,10 +33,6 @@ function buildUpdatePropertyJson(
     hasGarden: data.hasGarden,
     hasPool: data.hasPool,
   };
-  if (urls?.length) {
-    return { ...base, imageUrls: urls };
-  }
-  return base;
 }
 
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
@@ -75,18 +70,16 @@ function appendCreatePropertyFields(fd: FormData, data: CreatePropertyRequest): 
   fd.append('HasPool', String(data.hasPool));
 }
 
+/** New images are data URLs and are sent as files; anything else is the path of a stored image. */
 async function appendImages(fd: FormData, imageUrls: string[]): Promise<void> {
   let fileIndex = 0;
-  for (const raw of imageUrls) {
-    const u = raw.trim();
-    if (!u) continue;
-    if (u.startsWith('data:')) {
-      const blob = await dataUrlToBlob(u);
-      const ext = extensionFromDataUrl(u);
-      fd.append('Images', blob, `image-${fileIndex}.${ext}`);
+  for (const url of imageUrls) {
+    if (url.startsWith('data:')) {
+      const blob = await dataUrlToBlob(url);
+      fd.append('Images', blob, `image-${fileIndex}.${extensionFromDataUrl(url)}`);
       fileIndex += 1;
     } else {
-      fd.append('Images', u);
+      fd.append('KeepImages', url);
     }
   }
 }
@@ -146,6 +139,13 @@ export const propertyService = {
   /** PUT بصيغة JSON (camelCase) كما في Swagger؛ الـ `id` في المسار فقط وليس في الجسم. */
   update: async (id: string, data: CreatePropertyRequest, status: PropertyStatus): Promise<void> => {
     await api.put(`/Properties/${id}`, buildUpdatePropertyJson(data, status));
+  },
+
+  /** PUT /Properties/{id}/images — الصور غير الموجودة في القائمة تُحذف. */
+  updateImages: async (id: string, imageUrls: string[]): Promise<void> => {
+    const fd = new FormData();
+    await appendImages(fd, imageUrls);
+    await api.put(`/Properties/${id}/images`, fd);
   },
 
   delete: async (id: string): Promise<void> => {

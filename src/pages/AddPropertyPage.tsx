@@ -3,25 +3,26 @@ import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Home, Upload, ImagePlus, X, Link2 } from 'lucide-react';
+import { Home, Upload, ImagePlus, X } from 'lucide-react';
 import { propertyService } from '@/services/propertyService';
 import { PropertyType, PropertyTypeLabels, CreatePropertyRequest } from '@/types';
+import { IMAGE_ACCEPT, isSupportedImage } from '@/lib/propertyImages';
 import toast from 'react-hot-toast';
 
 const propertySchema = z.object({
   title: z.string().min(10, 'العنوان يجب أن يكون 10 أحرف على الأقل'),
   description: z.string().min(50, 'الوصف يجب أن يكون 50 حرف على الأقل'),
-  price: z.number().min(1, 'السعر مطلوب'),
+  price: z.number('السعر مطلوب').min(1, 'السعر مطلوب'),
   location: z.string().min(3, 'الموقع مطلوب'),
   city: z.string().min(2, 'المدينة مطلوبة'),
   state: z.string().min(2, 'المحافظة مطلوبة'),
   zipCode: z.string().min(5, 'الرمز البريدي مطلوب'),
   address: z.string().min(10, 'العنوان مطلوب'),
   propertyType: z.nativeEnum(PropertyType),
-  bedrooms: z.number().min(0, 'عدد غرف النوم مطلوب'),
-  bathrooms: z.number().min(0, 'عدد الحمامات مطلوب'),
-  squareFeet: z.number().min(1, 'المساحة مطلوبة'),
-  yearBuilt: z.number().min(1900, 'سنة البناء غير صالحة'),
+  bedrooms: z.number('عدد غرف النوم مطلوب').min(0, 'عدد غرف النوم مطلوب'),
+  bathrooms: z.number('عدد الحمامات مطلوب').min(0, 'عدد الحمامات مطلوب'),
+  squareFeet: z.number('المساحة مطلوبة').min(1, 'المساحة مطلوبة'),
+  yearBuilt: z.number('سنة البناء مطلوبة').min(1900, 'سنة البناء غير صالحة'),
   hasParking: z.boolean(),
   hasGarden: z.boolean(),
   hasPool: z.boolean(),
@@ -62,28 +63,16 @@ export default function AddPropertyPage() {
     },
   });
 
-  const handleImageUrlChange = (index: number, value: string) => {
-    setImageUrls((prev) => {
-      const newUrls = [...prev];
-      newUrls[index] = value;
-      return newUrls;
-    });
-  };
-
-  const addImageUrl = () => {
-    setImageUrls((prev) => [...prev, '']);
-  };
-
   const removeImageUrl = (index: number) => {
     setImageUrls((prev) => prev.filter((_, i) => i !== index));
   };
 
   const processImageFiles = async (files: File[]) => {
-    const imageFiles = files.filter((f) => f.type.startsWith('image/'));
-    if (imageFiles.length === 0) {
-      toast.error('يرجى إسقاط أو اختيار ملفات صور فقط (مثل PNG أو JPG)');
-      return;
+    const imageFiles = files.filter(isSupportedImage);
+    if (imageFiles.length < files.length) {
+      toast.error('الصور المسموحة: PNG أو JPG أو WebP فقط');
     }
+    if (imageFiles.length === 0) return;
     const oversized = imageFiles.filter((f) => f.size > MAX_IMAGE_BYTES);
     if (oversized.length > 0) {
       toast.error('حجم كل صورة يجب ألا يتجاوز ٥ ميجابايت');
@@ -91,10 +80,7 @@ export default function AddPropertyPage() {
     }
     try {
       const dataUrls = await Promise.all(imageFiles.map(readFileAsDataUrl));
-      setImageUrls((prev) => {
-        const kept = prev.filter((u) => u.trim() !== '');
-        return [...kept, ...dataUrls];
-      });
+      setImageUrls((prev) => [...prev, ...dataUrls]);
       toast.success(`تمت إضافة ${dataUrls.length} صورة`);
     } catch {
       toast.error('تعذّر قراءة أحد الملفات');
@@ -132,9 +118,8 @@ export default function AddPropertyPage() {
   };
 
   const onSubmit = async (data: PropertyForm) => {
-    const resolvedImages = imageUrls.filter((url) => url.trim() !== '');
-    if (resolvedImages.length === 0) {
-      toast.error('يرجى إضافة صورة واحدة على الأقل (رفع أو رابط)');
+    if (imageUrls.length === 0) {
+      toast.error('يرجى إضافة صورة واحدة على الأقل');
       return;
     }
 
@@ -142,7 +127,7 @@ export default function AddPropertyPage() {
     try {
       const propertyData: CreatePropertyRequest = {
         ...data,
-        imageUrls: resolvedImages,
+        imageUrls,
       };
 
       await propertyService.create(propertyData);
@@ -433,7 +418,7 @@ export default function AddPropertyPage() {
             <div className="card p-6">
               <h2 className="text-xl font-bold mb-2">الصور</h2>
               <p className="text-sm text-gray-500 mb-4">
-                اسحب الصور وأفلتها هنا، أو اضغط لاختيارها من الجهاز. يمكنك أيضاً إضافة روابط مباشرة.
+                اسحب الصور وأفلتها هنا، أو اضغط لاختيارها من الجهاز (PNG أو JPG أو WebP).
               </p>
 
               <div
@@ -452,7 +437,7 @@ export default function AddPropertyPage() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept={IMAGE_ACCEPT}
                   multiple
                   className="sr-only"
                   aria-label="اختيار صور من الجهاز"
@@ -472,58 +457,29 @@ export default function AddPropertyPage() {
                 </div>
               </div>
 
-              {imageUrls.some((u) => u.trim() !== '') && (
+              {imageUrls.length > 0 && (
                 <div className="mt-4 flex flex-wrap gap-3">
-                  {imageUrls.map((url, index) =>
-                    url.trim() ? (
-                      <div
-                        key={`thumb-${index}`}
-                        className="group relative h-28 w-36 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
-                      >
-                        <img
-                          src={url}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeImageUrl(index);
-                          }}
-                          className="absolute end-2 top-2 rounded-full bg-black/60 p-1 text-white shadow-sm hover:bg-black/80 md:opacity-0 md:group-hover:opacity-100"
-                          aria-label="حذف الصورة"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ) : null
-                  )}
-                </div>
-              )}
-
-              <div className="mt-4 space-y-3">
-                {imageUrls.map((url, index) =>
-                  !url.trim() ? (
-                    <div key={`url-row-${index}`} className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="url"
-                        value={url}
-                        onChange={(e) => handleImageUrlChange(index, e.target.value)}
-                        className="input-field min-w-[200px] flex-1"
-                        placeholder="https://example.com/image.jpg"
-                      />
+                  {imageUrls.map((url, index) => (
+                    <div
+                      key={`thumb-${index}`}
+                      className="group relative h-28 w-36 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
+                    >
+                      <img src={url} alt="" className="h-full w-full object-cover" />
                       <button
                         type="button"
-                        onClick={() => removeImageUrl(index)}
-                        className="shrink-0 rounded-lg bg-red-100 px-3 py-2 text-sm text-red-700 hover:bg-red-200"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeImageUrl(index);
+                        }}
+                        className="absolute end-2 top-2 rounded-full bg-black/60 p-1 text-white shadow-sm hover:bg-black/80 md:opacity-0 md:group-hover:opacity-100"
+                        aria-label="حذف الصورة"
                       >
-                        حذف
+                        <X className="h-4 w-4" />
                       </button>
                     </div>
-                  ) : null
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
 
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
@@ -536,14 +492,6 @@ export default function AddPropertyPage() {
                 >
                   <Upload className="h-5 w-5" />
                   اختيار من الجهاز
-                </button>
-                <button
-                  type="button"
-                  onClick={addImageUrl}
-                  className="btn-outline inline-flex items-center gap-2"
-                >
-                  <Link2 className="h-5 w-5" />
-                  إضافة رابط صورة
                 </button>
               </div>
             </div>
