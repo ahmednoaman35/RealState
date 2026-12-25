@@ -22,11 +22,12 @@ import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { resolvePropertyImageUrl } from '@/lib/mediaUrl';
 import { getPropertyOwnerDisplay } from '@/lib/propertyDisplay';
+import ContactOwnerModal from '@/components/ContactOwnerModal';
 
 export default function PropertyDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
 
   const [property, setProperty] = useState<Property | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -38,6 +39,7 @@ export default function PropertyDetailsPage() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [isContactModalOpen, setIsContactModalOpen] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -97,6 +99,15 @@ export default function PropertyDetailsPage() {
     } catch (error) {
       // Error handled
     }
+  };
+
+  const handleContactOwner = () => {
+    if (!isAuthenticated) {
+      toast.error('يجب تسجيل الدخول أولاً');
+      navigate('/login');
+      return;
+    }
+    setIsContactModalOpen(true);
   };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
@@ -435,7 +446,11 @@ export default function PropertyDetailsPage() {
                 </div>
               </div>
 
-              <button className="w-full btn-primary mb-3">
+              <button
+                type="button"
+                onClick={handleContactOwner}
+                className="w-full btn-primary mb-3"
+              >
                 تواصل مع المالك
               </button>
               <button className="w-full btn-outline">
@@ -445,6 +460,12 @@ export default function PropertyDetailsPage() {
           </div>
         </div>
       </div>
+      <ContactOwnerModal
+        isOpen={isContactModalOpen}
+        onClose={() => setIsContactModalOpen(false)}
+        propertyId={property.id}
+        defaultEmail={user?.email ?? ''}
+      />
     </div>
   );
 }
