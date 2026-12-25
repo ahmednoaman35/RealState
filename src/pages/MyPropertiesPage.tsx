@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Pencil, Trash2, Building2, PlusCircle, BadgeCheck } from 'lucide-react';
 import { propertyService } from '@/services/propertyService';
 import { Property, PropertyStatus, PropertyStatusLabels } from '@/types';
-import { resolvePropertyImageUrl } from '@/lib/mediaUrl';
+import { formatPrice } from '@/lib/format';
+import PropertyImage from '@/components/PropertyImage';
 import toast from 'react-hot-toast';
 
 const PAGE_SIZE = 12;
@@ -70,13 +71,6 @@ export default function MyPropertiesPage() {
     }
   };
 
-  const formatPrice = (price: number) =>
-    new Intl.NumberFormat('ar-EG', {
-      style: 'currency',
-      currency: 'EGP',
-      maximumFractionDigits: 0,
-    }).format(price);
-
   return (
     <div className="container mx-auto px-4 py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
@@ -105,10 +99,7 @@ export default function MyPropertiesPage() {
           <h2 className="mb-2 text-xl font-bold text-gray-900">لا توجد عقارات في قائمتك</h2>
           {fetchFailed ? (
             <p className="mb-4 leading-relaxed text-gray-600">
-              تعذّر تحميل قائمة عقاراتك. جرّب «إعادة المحاولة» بعد التأكد من الشبكة وتسجيل الدخول. إذا
-              كان المسار في Swagger مختلفاً، اضبط{' '}
-              <span className="font-mono text-sm text-gray-800">VITE_PROPERTY_MINE_PATH</span> ثم أعد
-              تشغيل السيرفر المحلي.
+              تعذّر تحميل قائمة عقاراتك. تأكد من اتصال الإنترنت ثم اضغط «إعادة المحاولة».
             </p>
           ) : (
             <p className="mb-4 leading-relaxed text-gray-600">
@@ -135,9 +126,9 @@ export default function MyPropertiesPage() {
             {items.map((p) => (
               <div key={p.id} className="card flex flex-col overflow-hidden md:flex-row">
                 <div className="h-48 w-full shrink-0 md:h-auto md:w-52">
-                  <img
-                    src={resolvePropertyImageUrl(p.images[0])}
-                    alt=""
+                  <PropertyImage
+                    path={p.images[0]}
+                    loading="lazy"
                     className="h-full w-full object-cover"
                   />
                 </div>
@@ -157,7 +148,7 @@ export default function MyPropertiesPage() {
                   <p className="mb-2 text-sm text-gray-600">
                     {p.city} — {p.location}
                   </p>
-                  <p className="mb-4 text-lg font-bold text-gold-600">{formatPrice(p.price)}</p>
+                  <p className="mb-4 text-lg font-bold text-gold-700">{formatPrice(p.price)}</p>
                   <div className="mt-auto flex flex-col gap-2">
                     <div className="flex flex-wrap gap-2">
                       <Link

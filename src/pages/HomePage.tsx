@@ -1,170 +1,181 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, TrendingUp, Shield, Zap } from 'lucide-react';
-import PropertyCard from '@/components/PropertyCard';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, CalendarCheck, MessageCircle, Search, SlidersHorizontal } from 'lucide-react';
+import PropertyCard, { PropertyGridSkeleton } from '@/components/PropertyCard';
+import Skyline from '@/components/Skyline';
 import { propertyService } from '@/services/propertyService';
-import { Property } from '@/types';
+import { Property, PropertyType, PropertyTypeLabels } from '@/types';
+
+const QUICK_TYPES = [PropertyType.Apartment, PropertyType.Villa, PropertyType.Studio, PropertyType.Commercial];
+
+const STEPS = [
+  { icon: SlidersHorizontal, title: 'ابحث بشروطك', text: 'حدد المدينة والنوع والسعر وعدد الغرف، وشاهد ما يناسبك فقط.' },
+  { icon: MessageCircle, title: 'راسل المالك', text: 'تواصل مباشرة عبر واتساب أو أرسل طلباً من صفحة العقار.' },
+  { icon: CalendarCheck, title: 'حدد موعد المعاينة', text: 'اختر الموعد الذي يناسبك وسيصل طلبك إلى المالك.' },
+];
 
 export default function HomePage() {
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const navigate = useNavigate();
+  const [properties, setProperties] = useState<Property[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    loadProperties();
-  }, []);
-
-  const loadProperties = async () => {
+  const load = useCallback(async () => {
+    setFailed(false);
     try {
       const data = await propertyService.getAll({ pageNumber: 1, pageSize: 6 });
       setProperties(data.data);
-    } catch (error) {
-      // Error handled by interceptor
-    } finally {
-      setIsLoading(false);
+    } catch {
+      setFailed(true);
     }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    new FormData(e.currentTarget).forEach((value, key) => {
+      const text = String(value).trim();
+      if (text) params.set(key, text);
+    });
+    navigate(`/properties?${params}`);
   };
 
   return (
-    <div>
-      {/* Hero — صورة رئيسية + طبقات للوضوح والثيم الأبيض والذهبي */}
-      <section className="relative flex min-h-[min(85vh,820px)] items-center overflow-hidden border-b border-gold-200/30">
-        <img
-          src="/hero-plan-b.png"
-          alt="مجمع سكني حديث — Plan B للعقارات"
-          className="absolute inset-0 h-full w-full object-cover object-center"
-          fetchPriority="high"
-          decoding="async"
-        />
-        {/* تغميق يمين الصفحة (بداية النص في RTL) */}
-        <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-l from-stone-950/90 via-stone-950/50 to-transparent md:from-stone-950/85 md:via-stone-900/35"
-          aria-hidden
-        />
-        {/* تدرّج سفلي للانتقال إلى المحتوى التالي */}
-        <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-stone-950/70 via-transparent to-stone-950/25"
-          aria-hidden
-        />
-        {/* لمسة ذهبية خفيفة فوق الصورة */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-gold-500/15 via-transparent to-amber-900/20" aria-hidden />
-
-        <div className="container relative z-10 mx-auto px-4 py-16 md:py-24">
-          <div className="max-w-2xl rounded-2xl border border-white/10 bg-stone-950/25 p-6 shadow-2xl backdrop-blur-[2px] md:p-10 md:backdrop-blur-sm">
-            <p className="mb-3 text-sm font-semibold uppercase tracking-[0.25em] text-gold-300 drop-shadow-sm">
-              Plan B
-            </p>
-            <h1 className="mb-6 text-4xl font-bold leading-tight text-white drop-shadow-md md:text-5xl md:leading-tight">
-              اعثر على{' '}
-              <span className="bg-gradient-to-l from-amber-200 via-gold-300 to-gold-500 bg-clip-text text-transparent">
-                منزل أحلامك
-              </span>
+    <>
+      <section className="relative isolate overflow-hidden bg-gradient-to-b from-stone-900 via-stone-800 to-gold-900">
+        <Skyline className="absolute inset-x-0 bottom-0 -z-10 h-56 w-full md:h-72" />
+        <div className="container mx-auto px-4 pb-56 pt-16 md:pb-72 md:pt-24">
+          <div className="mx-auto max-w-4xl">
+            <h1 className="mb-4 text-center text-4xl font-bold leading-tight text-white md:text-6xl md:leading-tight">
+              اعثر على <span className="text-gold-300">منزل أحلامك</span>
             </h1>
-            <p className="mb-10 text-lg text-stone-200 drop-shadow-sm md:text-xl">
-              استكشف العقارات المميزة بخدمة احترافية — هوية موثوقة بأسلوب أبيض وذهبي راقٍ.
+            <p className="mb-10 text-center text-lg text-stone-200 md:text-xl">
+              تصفح العقارات المعروضة وتواصل مع المالك مباشرة.
             </p>
-            <Link
-              to="/properties"
-              className="inline-block rounded-lg bg-gold-500 px-8 py-4 text-lg font-bold text-stone-950 shadow-lg shadow-gold-900/40 transition hover:bg-gold-400"
+
+            <form
+              onSubmit={handleSearch}
+              role="search"
+              className="grid gap-3 rounded-2xl bg-white p-4 shadow-2xl md:grid-cols-[1.4fr_1fr_1fr_auto] md:items-end"
             >
-              استكشف العقارات
-            </Link>
-          </div>
-        </div>
-
-        <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-[5]">
-          <svg viewBox="0 0 1440 120" xmlns="http://www.w3.org/2000/svg" className="h-auto w-full" preserveAspectRatio="none">
-            <path
-              fill="#fafaf9"
-              d="M0,64L48,69.3C96,75,192,85,288,80C384,75,480,53,576,48C672,43,768,53,864,58.7C960,64,1056,64,1152,58.7C1248,53,1344,43,1392,37.3L1440,32L1440,120L1392,120C1344,120,1248,120,1152,120C1056,120,960,120,864,120C768,120,672,120,576,120C480,120,384,120,288,120C192,120,96,120,48,120L0,120Z"
-            />
-          </svg>
-        </div>
-      </section>
-
-      {/* Features */}
-      <section className="bg-stone-50 py-16">
-        <div className="container mx-auto px-4">
-          <h2 className="mb-12 text-center text-3xl font-bold text-stone-900">لماذا Plan B؟</h2>
-
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
-            <div className="card border border-gold-100/80 p-8 text-center shadow-sm">
-              <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-full bg-gold-100">
-                <Search className="h-8 w-8 text-gold-700" />
+              <div>
+                <label htmlFor="home-city" className="mb-1.5 block text-sm font-medium text-stone-700">
+                  المدينة
+                </label>
+                <input id="home-city" name="city" className="input-field" placeholder="مثال: القاهرة" />
               </div>
-              <h3 className="mb-3 text-xl font-bold">بحث متقدم</h3>
-              <p className="text-stone-600">
-                ابحث عن العقار المثالي باستخدام فلاتر متقدمة ونتائج دقيقة
-              </p>
-            </div>
-
-            <div className="card border border-gold-100/80 p-8 text-center shadow-sm">
-              <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-full bg-gold-50 ring-2 ring-gold-200/60">
-                <Shield className="h-8 w-8 text-gold-700" />
+              <div>
+                <label htmlFor="home-type" className="mb-1.5 block text-sm font-medium text-stone-700">
+                  نوع العقار
+                </label>
+                <select id="home-type" name="type" className="input-field" defaultValue="">
+                  <option value="">الكل</option>
+                  {Object.entries(PropertyTypeLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <h3 className="mb-3 text-xl font-bold">موثوقية عالية</h3>
-              <p className="text-stone-600">
-                جميع العقارات معتمدة ومتحقق منها لضمان تجربة آمنة
-              </p>
-            </div>
-
-            <div className="card border border-gold-100/80 p-8 text-center shadow-sm">
-              <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-full bg-stone-100">
-                <Zap className="h-8 w-8 text-gold-600" />
+              <div>
+                <label htmlFor="home-price" className="mb-1.5 block text-sm font-medium text-stone-700">
+                  أقصى سعر (جنيه)
+                </label>
+                <input
+                  id="home-price"
+                  name="maxPrice"
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  className="input-field"
+                  placeholder="بدون حد"
+                />
               </div>
-              <h3 className="mb-3 text-xl font-bold">سرعة وسهولة</h3>
-              <p className="text-stone-600">منصة سهلة الاستخدام توفر لك الوقت والجهد</p>
-            </div>
-          </div>
-        </div>
-      </section>
+              <button type="submit" className="btn-primary flex h-12 items-center justify-center gap-2">
+                <Search className="h-5 w-5" />
+                بحث
+              </button>
+            </form>
 
-      {/* Featured */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          <div className="mb-8 flex items-center justify-between">
-            <div>
-              <h2 className="mb-2 text-3xl font-bold text-stone-900">عقارات مميزة</h2>
-              <p className="text-stone-600">اكتشف أحدث العقارات المضافة</p>
-            </div>
-            <Link
-              to="/properties"
-              className="flex items-center gap-2 font-medium text-gold-700 hover:text-gold-800"
-            >
-              عرض الكل
-              <TrendingUp className="h-5 w-5" />
-            </Link>
-          </div>
-
-          {isLoading ? (
-            <div className="py-12 text-center">
-              <div className="inline-block h-12 w-12 animate-spin rounded-full border-4 border-gold-200 border-t-gold-600" />
-              <p className="mt-4 text-stone-600">جاري التحميل...</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {properties.map((property) => (
-                <PropertyCard key={property.id} property={property} />
+            <ul className="mt-5 flex flex-wrap justify-center gap-2">
+              {QUICK_TYPES.map((t) => (
+                <li key={t}>
+                  <Link
+                    to={`/properties?type=${t}`}
+                    className="block rounded-full border border-white/30 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
+                  >
+                    {PropertyTypeLabels[t]}
+                  </Link>
+                </li>
               ))}
-            </div>
-          )}
+            </ul>
+          </div>
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="border-t border-gold-200/50 bg-gradient-to-br from-stone-900 via-stone-900 to-gold-900 py-16 text-white">
-        <div className="container mx-auto px-4 text-center">
-          <h2 className="mb-4 text-4xl font-bold">هل لديك عقار للبيع؟</h2>
-          <p className="mb-8 text-xl text-gold-100/90">
-            انضم إلى Plan B واعرض عقاراتك لآلاف المهتمين
-          </p>
+      <section className="container mx-auto px-4 py-16">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <h2 className="text-3xl font-bold text-stone-900">أحدث العقارات</h2>
+          <Link to="/properties" className="flex items-center gap-2 font-semibold text-gold-700 hover:text-gold-800">
+            عرض الكل
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+        </div>
+
+        {failed ? (
+          <div className="card p-10 text-center">
+            <p className="mb-4 text-stone-600">تعذّر تحميل العقارات.</p>
+            <button type="button" onClick={() => void load()} className="btn-secondary">
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : !properties ? (
+          <PropertyGridSkeleton />
+        ) : properties.length === 0 ? (
+          <p className="card p-10 text-center text-stone-600">لا توجد عقارات معروضة حالياً.</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {properties.map((p) => (
+              <PropertyCard key={p.id} property={p} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="border-y border-stone-200 bg-white py-16">
+        <div className="container mx-auto px-4">
+          <h2 className="mb-10 text-3xl font-bold text-stone-900">كيف تصل إلى عقارك؟</h2>
+          <ol className="grid gap-10 md:grid-cols-3">
+            {STEPS.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex gap-4">
+                <Icon className="mt-1 h-7 w-7 shrink-0 text-gold-700" aria-hidden />
+                <div>
+                  <h3 className="mb-1 text-lg font-bold text-stone-900">{title}</h3>
+                  <p className="leading-relaxed text-stone-600">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="container mx-auto px-4 py-16">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-2xl bg-stone-900 p-8 text-white md:flex-row md:items-center md:p-12">
+          <div>
+            <h2 className="mb-2 text-3xl font-bold">لديك عقار للبيع؟</h2>
+            <p className="text-lg text-stone-300">أضف صوره وتفاصيله، واستقبل طلبات المهتمين في حسابك.</p>
+          </div>
           <Link
             to="/properties/new"
-            className="inline-block rounded-lg bg-white px-8 py-4 text-lg font-bold text-gold-800 shadow-xl transition hover:bg-gold-50"
+            className="shrink-0 rounded-lg bg-gold-400 px-8 py-3.5 text-lg font-bold text-stone-950 transition-colors hover:bg-gold-300"
           >
-            أضف عقارك الآن
+            أضف عقارك
           </Link>
         </div>
       </section>
-    </div>
+    </>
   );
 }

@@ -1,61 +1,106 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import clsx from 'clsx';
 import {
-  MapPin,
-  Bed,
   Bath,
-  Maximize,
+  Bed,
   Calendar,
-  Heart,
-  Star,
-  Send,
-  CheckCircle,
-  XCircle,
+  Car,
+  ChevronLeft,
+  MapPin,
+  Maximize,
   MessageCircle,
+  Send,
+  Share2,
+  Star,
+  Trees,
+  Waves,
 } from 'lucide-react';
-import { propertyService } from '@/services/propertyService';
-import { favoriteService } from '@/services/favoriteService';
-import { reviewService } from '@/services/reviewService';
-import { whatsappService } from '@/services/whatsappService';
-import { Property, Review, PropertyTypeLabels, PropertyStatusLabels } from '@/types';
-import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
-import { resolvePropertyImageUrl } from '@/lib/mediaUrl';
+import { propertyService } from '@/services/propertyService';
+import { reviewService } from '@/services/reviewService';
+import { whatsappService } from '@/services/whatsappService';
+import { Property, PropertyStatus, PropertyStatusLabels, PropertyTypeLabels, Review } from '@/types';
+import { useAuthStore } from '@/store/authStore';
+import { formatNumber, formatPrice } from '@/lib/format';
 import { getPropertyOwnerDisplay } from '@/lib/propertyDisplay';
+import { setPageTitle } from '@/components/PageEffects';
 import ContactOwnerModal from '@/components/ContactOwnerModal';
+import FavoriteButton from '@/components/FavoriteButton';
+import PropertyGallery from '@/components/PropertyGallery';
+
+function Stars({ value }: { value: number }) {
+  return (
+    <span className="flex items-center gap-0.5" role="img" aria-label={`${value} من 5`}>
+      {[1, 2, 3, 4, 5].map((star) => (
+        <Star
+          key={star}
+          className={clsx('h-4 w-4', star <= Math.round(value) ? 'fill-current text-yellow-500' : 'text-stone-300')}
+        />
+      ))}
+    </span>
+  );
+}
+
+function DetailsSkeleton() {
+  return (
+    <div className="container mx-auto grid gap-8 px-4 py-8 lg:grid-cols-3" role="status" aria-label="جاري التحميل">
+      <div className="space-y-6 lg:col-span-2">
+        <div className="skeleton aspect-[4/3] w-full rounded-2xl md:aspect-[16/10]" />
+        <div className="skeleton h-9 w-2/3" />
+        <div className="skeleton h-5 w-1/3" />
+        <div className="skeleton h-40 w-full rounded-2xl" />
+      </div>
+      <div className="skeleton h-80 rounded-2xl" />
+    </div>
+  );
+}
 
 export default function PropertyDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { isAuthenticated, user } = useAuthStore();
 
   const [property, setProperty] = useState<Property | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isFavorite, setIsFavorite] = useState(false);
-  const [selectedImage, setSelectedImage] = useState(0);
 
   // Review form
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+
   const [contactForm, setContactForm] = useState<'closed' | 'contact' | 'viewing'>('closed');
   const [whatsAppLink, setWhatsAppLink] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (id) {
-      loadPropertyDetails();
-      loadReviews();
-      checkIfFavorite();
+  const loadReviews = useCallback(async () => {
+    try {
+      const data = await reviewService.getPropertyReviews(id!);
+      setReviews(data.data);
+    } catch {
+      // Error handled by API interceptor
     }
   }, [id]);
 
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    setProperty(null);
+    setReviews([]);
     setWhatsAppLink(null);
+
+    propertyService
+      .getById(id)
+      .then((data) => {
+        if (cancelled) return;
+        setProperty(data);
+        setPageTitle(data.title);
+      })
+      .catch(() => {
+        if (!cancelled) navigate('/properties', { replace: true });
+      });
     whatsappService
       .getPropertyLink(id)
       .then((link) => {
@@ -64,80 +109,42 @@ export default function PropertyDetailsPage() {
       .catch(() => {
         // Error handled by API interceptor
       });
+    void loadReviews();
+
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, navigate, loadReviews]);
 
-  const loadPropertyDetails = async () => {
-    try {
-      const data = await propertyService.getById(id!);
-      setProperty(data);
-    } catch (error) {
-      navigate('/properties');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const loadReviews = async () => {
-    try {
-      const data = await reviewService.getPropertyReviews(id!);
-      setReviews(data.data);
-    } catch (error) {
-      // Error handled
-    }
-  };
-
-  const checkIfFavorite = async () => {
-    if (!isAuthenticated) return;
-    try {
-      const isFav = await favoriteService.isFavorite(id!);
-      setIsFavorite(isFav);
-    } catch (error) {
-      // Error handled
-    }
-  };
-
-  const handleFavoriteToggle = async () => {
-    if (!isAuthenticated) {
-      toast.error('يجب تسجيل الدخول أولاً');
-      navigate('/login');
-      return;
-    }
-
-    try {
-      if (isFavorite) {
-        await favoriteService.removeFromFavorites(id!);
-        setIsFavorite(false);
-        toast.success('تمت الإزالة من المفضلة');
-      } else {
-        await favoriteService.addToFavorites(id!);
-        setIsFavorite(true);
-        toast.success('تمت الإضافة للمفضلة');
-      }
-    } catch (error) {
-      // Error handled
-    }
+  const requireLogin = () => {
+    if (isAuthenticated) return true;
+    toast.error('يجب تسجيل الدخول أولاً');
+    navigate('/login', { state: { from: pathname } });
+    return false;
   };
 
   const openContactForm = (form: 'contact' | 'viewing') => {
-    if (!isAuthenticated) {
-      toast.error('يجب تسجيل الدخول أولاً');
-      navigate('/login');
-      return;
+    if (requireLogin()) setContactForm(form);
+  };
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: property?.title, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success('تم نسخ رابط العقار');
+    } catch (error) {
+      // Closing the share menu is not a failure
+      if ((error as DOMException)?.name !== 'AbortError') toast.error('تعذّر نسخ الرابط');
     }
-    setContactForm(form);
   };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!isAuthenticated) {
-      toast.error('يجب تسجيل الدخول أولاً');
-      navigate('/login');
-      return;
-    }
+    if (!requireLogin()) return;
 
     if (comment.trim().length < 10) {
       toast.error('التعليق يجب أن يكون 10 أحرف على الأقل');
@@ -146,355 +153,253 @@ export default function PropertyDetailsPage() {
 
     setIsSubmittingReview(true);
     try {
-      await reviewService.create({
-        propertyId: id!,
-        rating,
-        comment,
-      });
+      await reviewService.create({ propertyId: id!, rating, comment: comment.trim() });
       toast.success('تم إضافة التقييم بنجاح');
       setComment('');
       setRating(5);
-      loadReviews();
-      loadPropertyDetails();
-    } catch (error) {
-      // Error handled
+      void loadReviews();
+      setProperty(await propertyService.getById(id!));
+    } catch {
+      // Error handled by API interceptor
     } finally {
       setIsSubmittingReview(false);
     }
   };
 
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('ar-EG', {
-      style: 'currency',
-      currency: 'EGP',
-      maximumFractionDigits: 0,
-    }).format(price);
-  };
+  if (!property) return <DetailsSkeleton />;
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-16 w-16 border-4 border-gold-600 border-t-transparent"></div>
-          <p className="text-gray-600 mt-4">جاري التحميل...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!property) {
-    return null;
-  }
+  const available = property.status === PropertyStatus.Available;
+  const specs = [
+    { icon: Bed, label: 'غرف النوم', value: property.bedrooms, hidden: !property.bedrooms },
+    { icon: Bath, label: 'الحمامات', value: property.bathrooms, hidden: !property.bathrooms },
+    { icon: Maximize, label: 'المساحة', value: `${formatNumber(property.squareFeet)} م²` },
+    { icon: Calendar, label: 'سنة البناء', value: property.yearBuilt },
+  ].filter((s) => !s.hidden);
+  const amenities = [
+    { icon: Car, label: 'موقف سيارات', on: property.hasParking },
+    { icon: Trees, label: 'حديقة', on: property.hasGarden },
+    { icon: Waves, label: 'مسبح', on: property.hasPool },
+  ].filter((a) => a.on);
 
   return (
-    <div className="bg-gray-50 min-h-screen">
-      {/* Image Gallery */}
-      <div className="bg-white">
-        <div className="container mx-auto px-4 py-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Main Image */}
-            <div className="relative">
-              <img
-                src={resolvePropertyImageUrl(property.images[selectedImage])}
-                alt={property.title}
-                className="w-full h-96 object-cover rounded-xl"
-              />
-              <button
-                onClick={handleFavoriteToggle}
-                className={`absolute top-4 left-4 p-3 rounded-full transition-all ${
-                  isFavorite ? 'bg-red-500 text-white' : 'bg-white text-gray-700'
-                }`}
-              >
-                <Heart className={`w-6 h-6 ${isFavorite ? 'fill-current' : ''}`} />
-              </button>
-            </div>
-
-            {/* Thumbnail Images */}
-            <div className="grid grid-cols-2 gap-4">
-              {property.images.slice(0, 4).map((image, index) => (
-                <img
-                  key={index}
-                  src={resolvePropertyImageUrl(image)}
-                  alt={`${property.title} ${index + 1}`}
-                  onClick={() => setSelectedImage(index)}
-                  className={`w-full h-44 object-cover rounded-xl cursor-pointer transition-all ${
-                    selectedImage === index ? 'ring-4 ring-gold-600' : 'hover:opacity-75'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Property Details */}
+    <div>
       <div className="container mx-auto px-4 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Content */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Title & Price */}
-            <div className="card p-6">
-              <div className="flex justify-between items-start mb-4">
-                <div>
-                  <h1 className="text-3xl font-bold mb-2">{property.title}</h1>
-                  <div className="flex items-center gap-2 text-gray-600">
-                    <MapPin className="w-5 h-5" />
-                    <span>{property.address}, {property.city}</span>
-                  </div>
-                </div>
-                <span className="px-4 py-2 bg-gold-100 text-gold-800 rounded-full font-medium">
+        <nav aria-label="مسار الصفحة" className="mb-4 flex items-center gap-1 text-sm text-stone-600">
+          <Link to="/properties" className="rounded hover:text-gold-700 hover:underline">
+            العقارات
+          </Link>
+          <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="truncate">{property.title}</span>
+        </nav>
+
+        <div className="grid gap-8 lg:grid-cols-3">
+          <div className="min-w-0 space-y-8 lg:col-span-2">
+            <PropertyGallery key={property.id} images={property.images} title={property.title}>
+              <div className="absolute left-3 top-3 flex gap-2">
+                <FavoriteButton propertyId={property.id} />
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label="مشاركة العقار"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-stone-700 shadow transition-colors hover:bg-white hover:text-gold-700"
+                >
+                  <Share2 className="h-5 w-5" />
+                </button>
+              </div>
+            </PropertyGallery>
+
+            <header>
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+                <span
+                  className={clsx(
+                    'rounded-full px-3 py-1',
+                    available ? 'bg-green-100 text-green-800' : 'bg-stone-200 text-stone-800'
+                  )}
+                >
                   {PropertyStatusLabels[property.status]}
                 </span>
+                <span className="rounded-full bg-gold-100 px-3 py-1 text-gold-800">
+                  {PropertyTypeLabels[property.propertyType]}
+                </span>
               </div>
-              <p className="text-4xl font-bold text-gold-600">{formatPrice(property.price)}</p>
-            </div>
+              <h1 className="break-words text-2xl font-bold leading-snug text-stone-900 md:text-3xl">{property.title}</h1>
+              <p className="mt-2 flex items-start gap-2 text-stone-600">
+                <MapPin className="mt-0.5 h-5 w-5 shrink-0" />
+                <span className="min-w-0 break-words">
+                  {property.address}، {property.city}
+                </span>
+              </p>
+              <p className="mt-4 text-3xl font-bold text-gold-700 lg:hidden">{formatPrice(property.price)}</p>
+            </header>
 
-            {/* Features */}
-            <div className="card p-6">
-              <h2 className="text-2xl font-bold mb-4">المواصفات</h2>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-3 bg-gold-50 rounded-lg">
-                    <Bed className="w-6 h-6 text-gold-600" />
-                  </div>
+            <dl className="card grid grid-cols-2 gap-5 p-6 md:flex md:justify-between">
+              {specs.map(({ icon: Icon, label, value }) => (
+                <div key={label} className="flex items-center gap-3">
+                  <Icon className="h-6 w-6 shrink-0 text-gold-700" aria-hidden />
                   <div>
-                    <p className="text-sm text-gray-600">غرف النوم</p>
-                    <p className="font-bold">{property.bedrooms}</p>
+                    <dt className="text-sm text-stone-600">{label}</dt>
+                    <dd className="font-bold text-stone-900">{value}</dd>
                   </div>
                 </div>
+              ))}
+            </dl>
 
-                <div className="flex items-center gap-3">
-                  <div className="p-3 bg-gold-50 rounded-lg">
-                    <Bath className="w-6 h-6 text-gold-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">الحمامات</p>
-                    <p className="font-bold">{property.bathrooms}</p>
-                  </div>
-                </div>
+            <section>
+              <h2 className="mb-3 text-xl font-bold">الوصف</h2>
+              <p className="whitespace-pre-line break-words leading-loose text-stone-700">{property.description}</p>
+            </section>
 
-                <div className="flex items-center gap-3">
-                  <div className="p-3 bg-gold-50 rounded-lg">
-                    <Maximize className="w-6 h-6 text-gold-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">المساحة</p>
-                    <p className="font-bold">{property.squareFeet} م²</p>
-                  </div>
-                </div>
+            {amenities.length > 0 && (
+              <section>
+                <h2 className="mb-3 text-xl font-bold">المرافق</h2>
+                <ul className="flex flex-wrap gap-3">
+                  {amenities.map(({ icon: Icon, label }) => (
+                    <li key={label} className="flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-4 py-2.5">
+                      <Icon className="h-5 w-5 text-gold-700" aria-hidden />
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
-                <div className="flex items-center gap-3">
-                  <div className="p-3 bg-gold-50 rounded-lg">
-                    <Calendar className="w-6 h-6 text-gold-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">سنة البناء</p>
-                    <p className="font-bold">{property.yearBuilt}</p>
-                  </div>
-                </div>
+            <section>
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <h2 className="text-xl font-bold">التقييمات</h2>
+                {property.totalReviews > 0 && (
+                  <span className="flex items-center gap-2 text-stone-600">
+                    <Stars value={property.averageRating} />
+                    <span className="font-bold text-stone-900">{property.averageRating.toFixed(1)}</span>
+                    ({property.totalReviews})
+                  </span>
+                )}
               </div>
-            </div>
 
-            {/* Description */}
-            <div className="card p-6">
-              <h2 className="text-2xl font-bold mb-4">الوصف</h2>
-              <p className="text-gray-700 leading-relaxed">{property.description}</p>
-            </div>
-
-            {/* Amenities */}
-            <div className="card p-6">
-              <h2 className="text-2xl font-bold mb-4">المرافق</h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <div className="flex items-center gap-2">
-                  {property.hasParking ? (
-                    <CheckCircle className="w-5 h-5 text-green-600" />
-                  ) : (
-                    <XCircle className="w-5 h-5 text-red-600" />
-                  )}
-                  <span>موقف سيارات</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {property.hasGarden ? (
-                    <CheckCircle className="w-5 h-5 text-green-600" />
-                  ) : (
-                    <XCircle className="w-5 h-5 text-red-600" />
-                  )}
-                  <span>حديقة</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {property.hasPool ? (
-                    <CheckCircle className="w-5 h-5 text-green-600" />
-                  ) : (
-                    <XCircle className="w-5 h-5 text-red-600" />
-                  )}
-                  <span>مسبح</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Reviews Section */}
-            <div className="card p-6">
-              <h2 className="text-2xl font-bold mb-4">التقييمات والمراجعات</h2>
-
-              {/* Average Rating */}
-              {property.totalReviews > 0 && (
-                <div className="flex items-center gap-4 mb-6 p-4 bg-gold-50 rounded-lg">
-                  <div className="text-center">
-                    <p className="text-4xl font-bold text-gold-600">
-                      {property.averageRating.toFixed(1)}
-                    </p>
-                    <div className="flex items-center gap-1 mt-1">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`w-4 h-4 ${
-                            i < Math.round(property.averageRating)
-                              ? 'text-yellow-400 fill-current'
-                              : 'text-gray-300'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-gray-600">
-                      بناءً على {property.totalReviews} تقييم
-                    </p>
-                  </div>
-                </div>
+              {reviews.length > 0 ? (
+                <ul className="card divide-y divide-stone-200 px-6">
+                  {reviews.map((review) => (
+                    <li key={review.id} className="py-5">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <span className="font-bold">{review.userName || 'مستخدم'}</span>
+                          <Stars value={review.rating} />
+                        </div>
+                        <span className="text-sm text-stone-500">
+                          {format(new Date(review.createdAt), 'dd MMMM yyyy', { locale: ar })}
+                        </span>
+                      </div>
+                      <p className="whitespace-pre-line break-words text-stone-700">{review.comment}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-stone-600">لا توجد تقييمات لهذا العقار بعد.</p>
               )}
 
-              {/* Add Review Form */}
-              {isAuthenticated && (
-                <form onSubmit={handleSubmitReview} className="mb-6 p-4 bg-gray-50 rounded-lg">
-                  <h3 className="font-bold mb-3">أضف تقييمك</h3>
-                  
-                  {/* Rating Stars */}
-                  <div className="flex items-center gap-2 mb-4">
-                    <span className="text-sm text-gray-600">التقييم:</span>
+              {isAuthenticated ? (
+                <form onSubmit={handleSubmitReview} className="card mt-6 p-6">
+                  <h3 className="mb-3 font-bold">أضف تقييمك</h3>
+                  <div className="mb-3 flex items-center gap-1" role="radiogroup" aria-label="التقييم">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
                         key={star}
                         type="button"
+                        role="radio"
+                        aria-checked={star === rating}
+                        aria-label={`${star} من 5`}
                         onClick={() => setRating(star)}
-                        className="focus:outline-none"
+                        className="rounded p-1"
                       >
                         <Star
-                          className={`w-6 h-6 ${
-                            star <= rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
-                          }`}
+                          className={clsx('h-7 w-7', star <= rating ? 'fill-current text-yellow-500' : 'text-stone-300')}
                         />
                       </button>
                     ))}
                   </div>
-
-                  {/* Comment */}
+                  <label htmlFor="review-comment" className="sr-only">
+                    تعليقك
+                  </label>
                   <textarea
+                    id="review-comment"
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                     className="input-field mb-3"
-                    rows={4}
-                    placeholder="اكتب تعليقك هنا..."
+                    rows={3}
+                    maxLength={1000}
+                    placeholder="اكتب رأيك في العقار..."
                     required
                   />
-
                   <button
                     type="submit"
                     disabled={isSubmittingReview}
                     className="btn-primary flex items-center gap-2 disabled:opacity-50"
                   >
-                    <Send className="w-4 h-4" />
+                    <Send className="h-4 w-4" />
                     {isSubmittingReview ? 'جاري الإرسال...' : 'إرسال التقييم'}
                   </button>
                 </form>
+              ) : (
+                <p className="mt-4 text-stone-600">
+                  <Link to="/login" state={{ from: pathname }} className="font-semibold text-gold-700 hover:underline">
+                    سجّل الدخول
+                  </Link>{' '}
+                  لإضافة تقييمك.
+                </p>
               )}
-
-              {/* Reviews List */}
-              <div className="space-y-4">
-                {reviews.map((review) => (
-                  <div key={review.id} className="border-b border-gray-200 pb-4 last:border-0">
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <p className="font-bold">{review.userName}</p>
-                        <div className="flex items-center gap-1">
-                          {[...Array(5)].map((_, i) => (
-                            <Star
-                              key={i}
-                              className={`w-4 h-4 ${
-                                i < review.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <span className="text-sm text-gray-500">
-                        {format(new Date(review.createdAt), 'dd MMMM yyyy', { locale: ar })}
-                      </span>
-                    </div>
-                    <p className="text-gray-700">{review.comment}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
+            </section>
           </div>
 
-          {/* Sidebar */}
-          <div className="lg:col-span-1">
-            <div className="card p-6 sticky top-24">
-              <h3 className="text-xl font-bold mb-4">معلومات العقار</h3>
-              
-              <div className="space-y-3 mb-6">
-                <div className="flex justify-between">
-                  <span className="text-gray-600">النوع</span>
-                  <span className="font-medium">{PropertyTypeLabels[property.propertyType]}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">الحالة</span>
-                  <span className="font-medium">{PropertyStatusLabels[property.status]}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">المالك</span>
-                  <span className="font-medium">
-                    {getPropertyOwnerDisplay(property) || 'غير متوفر'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">تاريخ الإضافة</span>
-                  <span className="font-medium">
-                    {format(new Date(property.createdAt), 'dd/MM/yyyy')}
-                  </span>
-                </div>
+          <aside>
+            <div className="card p-6 lg:sticky lg:top-24">
+              <p className="mb-5 hidden text-3xl font-bold text-gold-700 lg:block">{formatPrice(property.price)}</p>
+
+              <div className="space-y-3">
+                {whatsAppLink && (
+                  <a href={whatsAppLink} target="_blank" rel="noopener noreferrer" className="btn-whatsapp">
+                    <MessageCircle className="h-5 w-5" />
+                    تواصل عبر واتساب
+                  </a>
+                )}
+                <button type="button" onClick={() => openContactForm('contact')} className="btn-primary w-full">
+                  تواصل مع المالك
+                </button>
+                <button type="button" onClick={() => openContactForm('viewing')} className="btn-outline w-full">
+                  جدولة معاينة
+                </button>
               </div>
 
-              {whatsAppLink && (
-                <a
-                  href={whatsAppLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full mb-3 flex items-center justify-center gap-2 rounded-lg bg-green-700 px-6 py-2.5 font-medium text-white shadow-sm transition-colors hover:bg-green-800"
-                >
-                  <MessageCircle className="w-5 h-5" />
-                  تواصل عبر واتساب
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => openContactForm('contact')}
-                className="w-full btn-primary mb-3"
-              >
-                تواصل مع المالك
-              </button>
-              <button
-                type="button"
-                onClick={() => openContactForm('viewing')}
-                className="w-full btn-outline"
-              >
-                جدولة معاينة
-              </button>
+              <dl className="mt-6 space-y-3 border-t border-stone-200 pt-5">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-stone-600">المالك</dt>
+                  <dd className="font-semibold">{getPropertyOwnerDisplay(property) || 'غير متوفر'}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-stone-600">تاريخ الإضافة</dt>
+                  <dd className="font-semibold">
+                    {format(new Date(property.createdAt), 'dd MMMM yyyy', { locale: ar })}
+                  </dd>
+                </div>
+              </dl>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
+
+      {/* On phones the contact card is far below, so its main actions stay in reach */}
+      <div className="sticky bottom-0 z-40 border-t border-stone-200 bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] lg:hidden">
+        <div className="container mx-auto flex gap-3">
+          {whatsAppLink && (
+            <a href={whatsAppLink} target="_blank" rel="noopener noreferrer" className="btn-whatsapp flex-1 !px-3">
+              <MessageCircle className="h-5 w-5" />
+              واتساب
+            </a>
+          )}
+          <button type="button" onClick={() => openContactForm('contact')} className="btn-primary flex-1 !px-3">
+            تواصل مع المالك
+          </button>
+        </div>
+      </div>
+
       <ContactOwnerModal
         isOpen={contactForm !== 'closed'}
         isViewing={contactForm === 'viewing'}

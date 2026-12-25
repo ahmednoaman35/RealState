@@ -54,25 +54,20 @@ export default function ProfilePage() {
               <div>
                 <p className="text-sm text-gray-500">نوع الحساب</p>
                 <p className="font-medium text-gray-900">
-                  {isAdmin() ? 'مسؤول' : 'مستخدم'}
+                  {isAdmin() ? 'مسؤول' : user.role === 'Broker' ? 'وسيط' : 'مستخدم'}
                 </p>
-                <p className="text-xs text-gray-500 mt-1">الدور: {user.role}</p>
               </div>
             </div>
             {sessionLabel && (
               <div className="flex items-start gap-3">
                 <Calendar className="w-5 h-5 text-gray-400 mt-0.5 shrink-0" />
                 <div>
-                  <p className="text-sm text-gray-500">انتهاء الجلسة (من الخادم)</p>
+                  <p className="text-sm text-gray-500">تسجيل الدخول صالح حتى</p>
                   <p className="font-medium text-gray-900">{sessionLabel}</p>
                 </div>
               </div>
             )}
           </div>
-          <p className="text-sm text-gray-500 mt-6 leading-relaxed">
-            تعديل الاسم أو كلمة المرور يعتمد على واجهات الـ API في الخادم. حالياً تُعرض البيانات
-            المحفوظة بعد تسجيل الدخول.
-          </p>
         </div>
 
         <WhatsAppSettingsCard />

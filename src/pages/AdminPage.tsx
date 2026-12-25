@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { propertyService } from '@/services/propertyService';
 import { adminService } from '@/services/adminService';
+import { formatNumber, formatPrice } from '@/lib/format';
 import type { AdminDashboardStats, Property } from '@/types';
 import toast from 'react-hot-toast';
 
@@ -37,10 +38,6 @@ const createBrokerSchema = z
   });
 
 type CreateBrokerForm = z.infer<typeof createBrokerSchema>;
-
-function formatCount(n: number): string {
-  return new Intl.NumberFormat('ar-EG').format(n);
-}
 
 export default function AdminPage() {
   const [stats, setStats] = useState<AdminDashboardStats | null>(null);
@@ -139,7 +136,7 @@ export default function AdminPage() {
             </div>
             <div>
               <h1 className="text-3xl font-bold text-stone-900">لوحة التحكم</h1>
-              <p className="mt-1 text-stone-600">Plan B — نظرة شاملة من الـ API الإداري</p>
+              <p className="mt-1 text-stone-600">ملخص المستخدمين والعقارات على الموقع</p>
             </div>
           </div>
           <div className="flex items-center gap-2 rounded-xl border border-gold-200/60 bg-gold-50/80 px-4 py-2">
@@ -165,7 +162,7 @@ export default function AdminPage() {
                     {statsLoading ? (
                       <span className="inline-block h-8 w-14 animate-pulse rounded bg-stone-200" />
                     ) : stats ? (
-                      formatCount(stats[key])
+                      formatNumber(stats[key])
                     ) : (
                       '—'
                     )}
@@ -299,11 +296,7 @@ export default function AdminPage() {
                       </td>
                       <td className="px-2 py-3 text-stone-700">{p.city}</td>
                       <td className="whitespace-nowrap px-2 py-3 text-stone-800">
-                        {new Intl.NumberFormat('ar-EG', {
-                          style: 'currency',
-                          currency: 'EGP',
-                          maximumFractionDigits: 0,
-                        }).format(p.price)}
+                        {formatPrice(p.price)}
                       </td>
                       <td className="px-2 py-3">
                         <Link

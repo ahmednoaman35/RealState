@@ -1,11 +1,10 @@
-import { Heart, MapPin, Bed, Bath, Maximize, Star } from 'lucide-react';
-import { Property, PropertyTypeLabels, PropertyStatusLabels } from '@/types';
-import { useState } from 'react';
-import { favoriteService } from '@/services/favoriteService';
-import { useAuthStore } from '@/store/authStore';
-import toast from 'react-hot-toast';
-import { useNavigate } from 'react-router-dom';
-import { resolvePropertyImageUrl } from '@/lib/mediaUrl';
+import { Link } from 'react-router-dom';
+import clsx from 'clsx';
+import { MapPin, Bed, Bath, Maximize, Star } from 'lucide-react';
+import { Property, PropertyStatus, PropertyTypeLabels, PropertyStatusLabels } from '@/types';
+import { formatCount, formatNumber, formatPrice } from '@/lib/format';
+import FavoriteButton from '@/components/FavoriteButton';
+import PropertyImage from '@/components/PropertyImage';
 
 interface PropertyCardProps {
   property: Property;
@@ -13,134 +12,105 @@ interface PropertyCardProps {
 }
 
 export default function PropertyCard({ property, onFavoriteChange }: PropertyCardProps) {
-  const [isFavorite, setIsFavorite] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const { isAuthenticated } = useAuthStore();
-  const navigate = useNavigate();
-
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('ar-EG', {
-      style: 'currency',
-      currency: 'EGP',
-      maximumFractionDigits: 0,
-    }).format(price);
-  };
-
-  const handleFavoriteClick = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    
-    if (!isAuthenticated) {
-      toast.error('يجب تسجيل الدخول أولاً');
-      navigate('/login');
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      if (isFavorite) {
-        await favoriteService.removeFromFavorites(property.id);
-        toast.success('تمت الإزالة من المفضلة');
-        setIsFavorite(false);
-      } else {
-        await favoriteService.addToFavorites(property.id);
-        toast.success('تمت الإضافة للمفضلة');
-        setIsFavorite(true);
-      }
-      onFavoriteChange?.();
-    } catch (error) {
-      // Error handled by interceptor
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleCardClick = () => {
-    navigate(`/properties/${property.id}`);
-  };
+  const available = property.status === PropertyStatus.Available;
 
   return (
-    <div className="property-card" onClick={handleCardClick}>
-      {/* Image */}
-      <div className="relative h-56 overflow-hidden">
-        <img
-          src={resolvePropertyImageUrl(property.images[0])}
-          alt={property.title}
-          className="w-full h-full object-cover"
+    <article className="card group relative flex flex-col overflow-hidden transition-shadow duration-200 focus-within:shadow-lg hover:shadow-lg">
+      <div className="relative aspect-[4/3] overflow-hidden bg-stone-200">
+        <PropertyImage
+          path={property.images[0]}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className={clsx(
+            'h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]',
+            property.status === PropertyStatus.Sold && 'grayscale'
+          )}
         />
-        
-        {/* Favorite Button */}
-        <button
-          onClick={handleFavoriteClick}
-          disabled={isLoading}
-          className={`absolute top-3 left-3 p-2 rounded-full transition-all ${
-            isFavorite
-              ? 'bg-red-500 text-white'
-              : 'bg-white text-gray-700 hover:bg-red-50'
-          }`}
+        <span
+          className={clsx(
+            'absolute right-3 top-3 rounded-full px-3 py-1 text-sm font-semibold shadow-sm',
+            available ? 'bg-white/95 text-green-800' : 'bg-stone-900/85 text-white'
+          )}
         >
-          <Heart className={`w-5 h-5 ${isFavorite ? 'fill-current' : ''}`} />
-        </button>
-
-        {/* Status Badge */}
-        <div className="absolute top-3 right-3 px-3 py-1 bg-gold-600 text-white rounded-full text-sm font-medium shadow-sm">
           {PropertyStatusLabels[property.status]}
-        </div>
-
-        {/* Price */}
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-4">
-          <p className="text-white text-2xl font-bold">{formatPrice(property.price)}</p>
-        </div>
+        </span>
       </div>
 
-      {/* Content */}
-      <div className="p-4">
-        {/* Title */}
-        <h3 className="text-xl font-bold text-gray-900 mb-2 line-clamp-1">
-          {property.title}
+      <div className="flex flex-1 flex-col p-5">
+        <div className="mb-1 flex items-center justify-between gap-3 text-sm text-stone-600">
+          <span>{PropertyTypeLabels[property.propertyType]}</span>
+          {property.totalReviews > 0 && (
+            <span className="flex items-center gap-1">
+              <Star className="h-4 w-4 fill-current text-yellow-500" />
+              <span className="font-semibold text-stone-900">{property.averageRating.toFixed(1)}</span>
+              <span>({property.totalReviews})</span>
+            </span>
+          )}
+        </div>
+
+        <h3 className="mb-1 line-clamp-2 text-lg font-bold leading-snug text-stone-900">
+          {/* The link covers the whole card; the favorite button sits above it */}
+          <Link
+            to={`/properties/${property.id}`}
+            className="after:absolute after:inset-0 after:content-[''] focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-gold-500"
+          >
+            {property.title}
+          </Link>
         </h3>
 
-        {/* Location */}
-        <div className="flex items-center gap-2 text-gray-600 mb-3">
-          <MapPin className="w-4 h-4" />
-          <span className="text-sm">{property.city}, {property.location}</span>
-        </div>
-
-        {/* Type */}
-        <div className="mb-3">
-          <span className="inline-block px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm font-medium">
-            {PropertyTypeLabels[property.propertyType]}
+        <p className="mb-4 flex items-center gap-1.5 text-sm text-stone-600">
+          <MapPin className="h-4 w-4 shrink-0" />
+          <span className="truncate">
+            {property.location}، {property.city}
           </span>
-        </div>
+        </p>
 
-        {/* Features */}
-        <div className="flex items-center gap-4 mb-3 text-gray-700">
-          <div className="flex items-center gap-1">
-            <Bed className="w-4 h-4" />
-            <span className="text-sm">{property.bedrooms}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <Bath className="w-4 h-4" />
-            <span className="text-sm">{property.bathrooms}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <Maximize className="w-4 h-4" />
-            <span className="text-sm">{property.squareFeet} م²</span>
-          </div>
-        </div>
+        <p className="mt-auto text-xl font-bold text-gold-700">{formatPrice(property.price)}</p>
 
-        {/* Rating */}
-        {property.totalReviews > 0 && (
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1">
-              <Star className="w-4 h-4 text-yellow-400 fill-current" />
-              <span className="font-medium">{property.averageRating.toFixed(1)}</span>
-            </div>
-            <span className="text-sm text-gray-600">
-              ({property.totalReviews} تقييم)
-            </span>
-          </div>
-        )}
+        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-stone-100 pt-4 text-sm text-stone-700">
+          {property.bedrooms > 0 && (
+            <li className="flex items-center gap-1.5">
+              <Bed className="h-4 w-4 text-stone-400" aria-hidden />
+              {formatCount(property.bedrooms, 'غرفة', 'غرفتان', 'غرف')}
+            </li>
+          )}
+          {property.bathrooms > 0 && (
+            <li className="flex items-center gap-1.5">
+              <Bath className="h-4 w-4 text-stone-400" aria-hidden />
+              {formatCount(property.bathrooms, 'حمام', 'حمامان', 'حمامات')}
+            </li>
+          )}
+          <li className="flex items-center gap-1.5">
+            <Maximize className="h-4 w-4 text-stone-400" aria-hidden />
+            {formatNumber(property.squareFeet)} م²
+          </li>
+        </ul>
       </div>
+
+      <FavoriteButton
+        propertyId={property.id}
+        onChange={onFavoriteChange}
+        className="absolute left-3 top-3 z-10"
+      />
+    </article>
+  );
+}
+
+export function PropertyGridSkeleton({ count = 6 }: { count?: number }) {
+  return (
+    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="جاري التحميل">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="card overflow-hidden">
+          <div className="skeleton aspect-[4/3] rounded-none" />
+          <div className="space-y-3 p-5">
+            <div className="skeleton h-4 w-1/4" />
+            <div className="skeleton h-5 w-3/4" />
+            <div className="skeleton h-4 w-1/2" />
+            <div className="skeleton h-6 w-2/5" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

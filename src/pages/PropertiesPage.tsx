@@ -1,272 +1,292 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
-import PropertyCard from '@/components/PropertyCard';
+import PropertyCard, { PropertyGridSkeleton } from '@/components/PropertyCard';
+import Pagination from '@/components/Pagination';
+import { formatNumber } from '@/lib/format';
 import { propertyService } from '@/services/propertyService';
-import { Property, PropertyTypeLabels, PropertyFilterParams } from '@/types';
+import { PagedResponse, Property, PropertyFilterParams, PropertyStatus, PropertyTypeLabels } from '@/types';
+
+const PAGE_SIZE = 12;
+
+const SORTS: Record<string, { label: string; sortBy: string; sortDescending: boolean }> = {
+  newest: { label: 'الأحدث', sortBy: 'created', sortDescending: true },
+  cheapest: { label: 'السعر: من الأقل', sortBy: 'price', sortDescending: false },
+  priciest: { label: 'السعر: من الأعلى', sortBy: 'price', sortDescending: true },
+  rating: { label: 'الأعلى تقييماً', sortBy: 'rating', sortDescending: true },
+};
+
+const FEATURES = [
+  { key: 'available', label: 'المتاح فقط' },
+  { key: 'parking', label: 'موقف سيارات' },
+  { key: 'garden', label: 'حديقة' },
+  { key: 'pool', label: 'مسبح' },
+];
+/** الفلاتر الموجودة داخل «فلاتر أكثر». */
+const EXTRA_KEYS = ['area', 'minPrice', 'maxPrice', 'beds', 'baths', ...FEATURES.map((f) => f.key)];
+
+/** الفلاتر محفوظة في عنوان الصفحة، فيعمل زر الرجوع ويمكن إرسال رابط النتائج. */
+function toRequest(params: URLSearchParams): PropertyFilterParams {
+  const text = (key: string) => params.get(key)?.trim() || undefined;
+  const whole = (key: string) => {
+    const n = Number(params.get(key));
+    return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+  };
+  const flag = (key: string) => params.get(key) === '1' || undefined;
+  const type = whole('type');
+  const { sortBy, sortDescending } = SORTS[params.get('sort') ?? ''] ?? SORTS.newest;
+
+  return {
+    city: text('city'),
+    location: text('area'),
+    propertyType: type && type in PropertyTypeLabels ? type : undefined,
+    minPrice: whole('minPrice'),
+    maxPrice: whole('maxPrice'),
+    minBedrooms: whole('beds'),
+    minBathrooms: whole('baths'),
+    status: flag('available') && PropertyStatus.Available,
+    hasParking: flag('parking'),
+    hasGarden: flag('garden'),
+    hasPool: flag('pool'),
+    sortBy,
+    sortDescending,
+    pageNumber: Math.min(whole('page') ?? 1, 100_000),
+    pageSize: PAGE_SIZE,
+  };
+}
+
+interface TextFilterProps {
+  id: string;
+  label: string;
+  value: string;
+  placeholder: string;
+  numeric?: boolean;
+  onCommit: (value: string) => void;
+}
+
+/** يبحث بعد توقف المستخدم عن الكتابة بدلاً من طلب مع كل حرف. */
+function TextFilter({ id, label, value, placeholder, numeric, onCommit }: TextFilterProps) {
+  const [draft, setDraft] = useState(value);
+  const commit = useRef(onCommit);
+  commit.current = onCommit;
+
+  useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    if (draft.trim() === value) return;
+    const timer = setTimeout(() => commit.current(draft.trim()), 450);
+    return () => clearTimeout(timer);
+  }, [draft, value]);
+
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-stone-700">
+        {label}
+      </label>
+      <input
+        id={id}
+        type={numeric ? 'number' : 'text'}
+        min={numeric ? 0 : undefined}
+        inputMode={numeric ? 'numeric' : undefined}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        className="input-field"
+        placeholder={placeholder}
+      />
+    </div>
+  );
+}
 
 export default function PropertiesPage() {
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showFilters, setShowFilters] = useState(false);
-  const [totalPages, setTotalPages] = useState(0);
-  
-  const [filters, setFilters] = useState<PropertyFilterParams>({
-    pageNumber: 1,
-    pageSize: 12,
-    sortBy: 'created',
-    sortDescending: true,
-  });
+  const [params, setParams] = useSearchParams();
+  const query = params.toString();
+  const request = useMemo(() => toRequest(new URLSearchParams(query)), [query]);
+
+  const [result, setResult] = useState<PagedResponse<Property> | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const extraCount = EXTRA_KEYS.filter((k) => params.get(k)).length;
+  const [showExtra, setShowExtra] = useState(extraCount > 0);
+  const hasFilters = extraCount > 0 || !!params.get('city') || !!params.get('type');
 
   useEffect(() => {
-    loadProperties();
-  }, [filters]);
+    let cancelled = false;
+    setStatus('loading');
+    propertyService
+      .getAll(request)
+      .then((data) => {
+        if (cancelled) return;
+        setResult(data);
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('failed');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [request, attempt]);
 
-  const loadProperties = async () => {
-    setIsLoading(true);
-    try {
-      const data = await propertyService.getAll(filters);
-      setProperties(data.data);
-      setTotalPages(data.totalPages);
-    } catch (error) {
-      // Error handled by interceptor
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleFilterChange = (key: keyof PropertyFilterParams, value: any) => {
-    setFilters({ ...filters, [key]: value, pageNumber: 1 });
+  const setFilter = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    next.delete('page');
+    setParams(next, { replace: true });
   };
 
   const clearFilters = () => {
-    setFilters({
-      pageNumber: 1,
-      pageSize: 12,
-      sortBy: 'created',
-      sortDescending: true,
-    });
+    const sort = params.get('sort');
+    setParams(sort ? { sort } : {}, { replace: true });
   };
 
-  const handlePageChange = (newPage: number) => {
-    setFilters({ ...filters, pageNumber: newPage });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const goToPage = (page: number) => {
+    const next = new URLSearchParams(params);
+    next.set('page', String(page));
+    setParams(next);
+    window.scrollTo(0, 0);
   };
+
+  const text = (key: string, label: string, placeholder: string, numeric = false) => (
+    <TextFilter
+      id={`filter-${key}`}
+      label={label}
+      placeholder={placeholder}
+      numeric={numeric}
+      value={params.get(key) ?? ''}
+      onCommit={(v) => setFilter(key, v)}
+    />
+  );
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      {/* Header */}
-      <div className="flex justify-between items-center mb-8">
-        <div>
-          <h1 className="text-4xl font-bold mb-2">جميع العقارات</h1>
-          <p className="text-gray-600">استكشف العقارات المتاحة</p>
+    <div className="container mx-auto px-4 py-10">
+      <h1 className="mb-6 text-3xl font-bold text-stone-900 md:text-4xl">العقارات</h1>
+
+      <div className="card mb-8 p-4 md:p-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end">
+          <div className="col-span-2 md:col-span-1">{text('city', 'المدينة', 'مثال: القاهرة')}</div>
+          <div>
+            <label htmlFor="filter-type" className="mb-1.5 block text-sm font-medium text-stone-700">
+              نوع العقار
+            </label>
+            <select
+              id="filter-type"
+              value={request.propertyType ?? ''}
+              onChange={(e) => setFilter('type', e.target.value)}
+              className="input-field"
+            >
+              <option value="">الكل</option>
+              {Object.entries(PropertyTypeLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="filter-sort" className="mb-1.5 block text-sm font-medium text-stone-700">
+              الترتيب
+            </label>
+            <select
+              id="filter-sort"
+              value={params.get('sort') ?? 'newest'}
+              onChange={(e) => setFilter('sort', e.target.value === 'newest' ? '' : e.target.value)}
+              className="input-field"
+            >
+              {Object.entries(SORTS).map(([value, { label }]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowExtra((v) => !v)}
+            aria-expanded={showExtra}
+            aria-controls="extra-filters"
+            className="btn-outline col-span-2 flex h-12 items-center justify-center gap-2 md:col-span-1"
+          >
+            <SlidersHorizontal className="h-5 w-5" />
+            فلاتر أكثر
+            {extraCount > 0 && (
+              <span className="flex h-6 min-w-[1.5rem] items-center justify-center rounded-full bg-gold-700 px-1.5 text-sm text-white">
+                {extraCount}
+              </span>
+            )}
+          </button>
         </div>
-        
-        <button
-          onClick={() => setShowFilters(!showFilters)}
-          className="btn-outline flex items-center gap-2"
-        >
-          <SlidersHorizontal className="w-5 h-5" />
-          الفلاتر
-        </button>
+
+        {showExtra && (
+          <div id="extra-filters" className="mt-5 border-t border-stone-200 pt-5">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+              <div className="col-span-2 md:col-span-1">{text('area', 'المنطقة', 'مثال: المعادي')}</div>
+              {text('minPrice', 'السعر من', '0', true)}
+              {text('maxPrice', 'السعر إلى', 'بدون حد', true)}
+              {text('beds', 'أقل عدد غرف', 'أي عدد', true)}
+              {text('baths', 'أقل عدد حمامات', 'أي عدد', true)}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3">
+              {FEATURES.map(({ key, label }) => (
+                <label key={key} className="flex items-center gap-2 py-1">
+                  <input
+                    type="checkbox"
+                    checked={params.get(key) === '1'}
+                    onChange={(e) => setFilter(key, e.target.checked ? '1' : '')}
+                    className="h-5 w-5 accent-gold-700"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Filters Panel */}
-      {showFilters && (
-        <div className="card p-6 mb-8">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-xl font-bold">فلتر النتائج</h3>
-            <button
-              onClick={clearFilters}
-              className="text-red-600 hover:text-red-700 flex items-center gap-1"
-            >
-              <X className="w-4 h-4" />
-              مسح الفلاتر
-            </button>
-          </div>
+      <div className="mb-5 flex min-h-[2rem] flex-wrap items-center justify-between gap-3">
+        <p className="text-stone-600" aria-live="polite">
+          {status === 'loading'
+            ? 'جاري التحميل...'
+            : status === 'ready' && result
+              ? `عدد النتائج: ${formatNumber(result.totalRecords)}`
+              : ''}
+        </p>
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="flex items-center gap-1 rounded font-medium text-red-700 hover:text-red-800"
+          >
+            <X className="h-4 w-4" />
+            مسح الفلاتر
+          </button>
+        )}
+      </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* City */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                المدينة
-              </label>
-              <input
-                type="text"
-                value={filters.city || ''}
-                onChange={(e) => handleFilterChange('city', e.target.value)}
-                className="input-field"
-                placeholder="القاهرة"
-              />
-            </div>
-
-            {/* Property Type */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                نوع العقار
-              </label>
-              <select
-                value={filters.propertyType || ''}
-                onChange={(e) => handleFilterChange('propertyType', e.target.value ? Number(e.target.value) : undefined)}
-                className="input-field"
-              >
-                <option value="">الكل</option>
-                {Object.entries(PropertyTypeLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Min Price */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                السعر من
-              </label>
-              <input
-                type="number"
-                value={filters.minPrice || ''}
-                onChange={(e) => handleFilterChange('minPrice', e.target.value ? Number(e.target.value) : undefined)}
-                className="input-field"
-                placeholder="0"
-              />
-            </div>
-
-            {/* Max Price */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                السعر إلى
-              </label>
-              <input
-                type="number"
-                value={filters.maxPrice || ''}
-                onChange={(e) => handleFilterChange('maxPrice', e.target.value ? Number(e.target.value) : undefined)}
-                className="input-field"
-                placeholder="10000000"
-              />
-            </div>
-
-            {/* Bedrooms */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                غرف النوم (الحد الأدنى)
-              </label>
-              <input
-                type="number"
-                value={filters.minBedrooms || ''}
-                onChange={(e) => handleFilterChange('minBedrooms', e.target.value ? Number(e.target.value) : undefined)}
-                className="input-field"
-                placeholder="0"
-              />
-            </div>
-
-            {/* Bathrooms */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                الحمامات (الحد الأدنى)
-              </label>
-              <input
-                type="number"
-                value={filters.minBathrooms || ''}
-                onChange={(e) => handleFilterChange('minBathrooms', e.target.value ? Number(e.target.value) : undefined)}
-                className="input-field"
-                placeholder="0"
-              />
-            </div>
-
-            {/* Amenities */}
-            <div className="md:col-span-3">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                المرافق
-              </label>
-              <div className="flex gap-4">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={filters.hasParking || false}
-                    onChange={(e) => handleFilterChange('hasParking', e.target.checked || undefined)}
-                    className="w-4 h-4 text-gold-600"
-                  />
-                  <span>موقف سيارات</span>
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={filters.hasGarden || false}
-                    onChange={(e) => handleFilterChange('hasGarden', e.target.checked || undefined)}
-                    className="w-4 h-4 text-gold-600"
-                  />
-                  <span>حديقة</span>
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={filters.hasPool || false}
-                    onChange={(e) => handleFilterChange('hasPool', e.target.checked || undefined)}
-                    className="w-4 h-4 text-gold-600"
-                  />
-                  <span>مسبح</span>
-                </label>
-              </div>
-            </div>
-          </div>
+      {status === 'loading' ? (
+        <PropertyGridSkeleton />
+      ) : status === 'failed' || !result ? (
+        <div className="card p-10 text-center">
+          <p className="mb-4 text-stone-600">تعذّر تحميل العقارات.</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className="btn-secondary">
+            إعادة المحاولة
+          </button>
         </div>
-      )}
-
-      {/* Results */}
-      {isLoading ? (
-        <div className="text-center py-16">
-          <div className="inline-block animate-spin rounded-full h-16 w-16 border-4 border-gold-600 border-t-transparent"></div>
-          <p className="text-gray-600 mt-4">جاري التحميل...</p>
-        </div>
-      ) : properties.length === 0 ? (
-        <div className="text-center py-16">
-          <Search className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-2xl font-bold text-gray-900 mb-2">لا توجد نتائج</h3>
-          <p className="text-gray-600">جرب تغيير معايير البحث</p>
+      ) : result.data.length === 0 ? (
+        <div className="card p-10 text-center">
+          <Search className="mx-auto mb-4 h-14 w-14 text-stone-300" />
+          <h2 className="mb-2 text-xl font-bold text-stone-900">لا توجد نتائج</h2>
+          <p className="text-stone-600">
+            {hasFilters ? 'جرّب توسيع نطاق السعر أو مسح بعض الفلاتر.' : 'لا توجد عقارات معروضة حالياً.'}
+          </p>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-            {properties.map((property) => (
-              <PropertyCard key={property.id} property={property} onFavoriteChange={loadProperties} />
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {result.data.map((p) => (
+              <PropertyCard key={p.id} property={p} />
             ))}
           </div>
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex justify-center gap-2">
-              <button
-                onClick={() => handlePageChange(filters.pageNumber! - 1)}
-                disabled={filters.pageNumber === 1}
-                className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                السابق
-              </button>
-              
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                <button
-                  key={page}
-                  onClick={() => handlePageChange(page)}
-                  className={`px-4 py-2 border rounded-lg ${
-                    page === filters.pageNumber
-                      ? 'bg-gold-600 text-white border-gold-600'
-                      : 'border-gray-300 hover:bg-gray-50'
-                  }`}
-                >
-                  {page}
-                </button>
-              ))}
-              
-              <button
-                onClick={() => handlePageChange(filters.pageNumber! + 1)}
-                disabled={filters.pageNumber === totalPages}
-                className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                التالي
-              </button>
-            </div>
-          )}
+          <Pagination page={request.pageNumber ?? 1} totalPages={result.totalPages} onChange={goToPage} />
         </>
       )}
     </div>

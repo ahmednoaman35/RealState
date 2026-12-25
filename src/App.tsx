@@ -1,7 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Navbar from '@/components/Navbar';
+import Footer from '@/components/Footer';
+import PageEffects from '@/components/PageEffects';
 import { useAuthStore } from '@/store/authStore';
 
 // Each page is its own chunk, downloaded the first time it is visited
@@ -29,12 +31,18 @@ function PageLoader() {
   );
 }
 
+/** يحفظ الصفحة المطلوبة ليعود إليها المستخدم بعد تسجيل الدخول. */
+function ToLogin() {
+  const { pathname, search } = useLocation();
+  return <Navigate to="/login" replace state={{ from: pathname + search }} />;
+}
+
 // Protected Route Component
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <ToLogin />;
   }
 
   return <>{children}</>;
@@ -44,7 +52,7 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isAdmin } = useAuthStore();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <ToLogin />;
   }
   if (!isAdmin()) {
     return <Navigate to="/" replace />;
@@ -57,6 +65,7 @@ function App() {
   return (
     <BrowserRouter>
       <div className="min-h-screen flex flex-col" dir="rtl">
+        <PageEffects />
         <Navbar />
         
         <main className="flex-1">
@@ -133,14 +142,7 @@ function App() {
           </Suspense>
         </main>
 
-        {/* Footer */}
-        <footer className="bg-stone-950 text-white py-10 border-t border-gold-600/30">
-          <div className="container mx-auto px-4 text-center">
-            <p className="text-gold-200/80 text-sm tracking-wide">
-              © {new Date().getFullYear()} Plan B للعقارات. جميع الحقوق محفوظة.
-            </p>
-          </div>
-        </footer>
+        <Footer />
 
         {/* Toast Notifications */}
         <Toaster

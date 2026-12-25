@@ -1,3 +1,5 @@
+import colors from 'tailwindcss/colors'
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -7,6 +9,8 @@ export default {
   theme: {
     extend: {
       colors: {
+        // One warm neutral across the site; pages use both names
+        gray: colors.stone,
         primary: {
           50: '#fffdf7',
           100: '#fff9e6',
@@ -33,7 +37,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['Cairo', 'system-ui', 'sans-serif'],
       },
     },
   },

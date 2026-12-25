@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import {
   Heart,
@@ -56,18 +56,22 @@ export default function Navbar() {
 
   const renderLinks = (className: string) =>
     links.map(({ to, label, icon: Icon }) => (
-      <Link
+      <NavLink
         key={to}
         to={to}
+        end
         onClick={() => setMenuOpen(false)}
-        className={clsx(
-          'flex items-center gap-2 text-stone-700 hover:text-gold-700 transition-colors font-medium',
-          className
-        )}
+        className={({ isActive }) =>
+          clsx(
+            'flex items-center gap-2 border-b-2 py-1 font-medium transition-colors hover:text-gold-700',
+            isActive ? 'border-gold-600 text-gold-800' : 'border-transparent text-stone-700',
+            className
+          )
+        }
       >
         {Icon && <Icon className="w-5 h-5 text-gold-600" />}
         {label}
-      </Link>
+      </NavLink>
     ));
 
   const account = isAuthenticated ? (

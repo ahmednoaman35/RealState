@@ -120,7 +120,7 @@ export default function InquiriesPage() {
                   href={q.replyWhatsAppUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-lg bg-green-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-800"
+                  className="btn-whatsapp !inline-flex !px-4 !py-2 text-sm"
                 >
                   <MessageCircle className="h-4 w-4" />
                   رد عبر واتساب
